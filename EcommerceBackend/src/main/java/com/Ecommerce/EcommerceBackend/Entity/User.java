@@ -1,5 +1,6 @@
 package com.Ecommerce.EcommerceBackend.Entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -48,11 +49,11 @@ public class User {
     @Column(unique = true, length = 10)
     private String phoneNumber;
 
-    // CHANGED: String -> byte[] (stored as PostgreSQL BYTEA). Do not use @Lob here.
-    @Column(columnDefinition = "bytea")
+    // New column name, so the old broken "profile_image" (oid) column is ignored
+    @JsonIgnore
+    @Column(name = "profile_image_data", columnDefinition = "BYTEA")
     private byte[] profileImage;
 
-    // NEW
     @Column(length = 50)
     private String profileImageContentType;
 
