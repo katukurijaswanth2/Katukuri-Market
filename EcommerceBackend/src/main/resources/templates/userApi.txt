@@ -1,0 +1,7 @@
+Method	Endpoint	Purpose
+POST	/api/users/register	Customer registration
+POST	/api/users/login	Customer login
+GET	/api/users/1	Get customer details
+GET	/api/users/1/profile-image	Retrieve profile picture
+
+The User Module provides four REST API endpoints for customer management. The **POST /api/users/register** endpoint is used for customer registration by accepting customer details and an optional profile picture. The **POST /api/users/login** endpoint allows registered customers to log in using their email and password, with BCrypt password verification. The **GET /api/users/1** endpoint retrieves the details of a customer based on their unique user ID. The **GET /api/users/1/profile-image** endpoint retrieves the profile picture of a customer using their user ID. These APIs help manage customer registration, authentication, profile information, and profile picture retrieval in the Katukuri Market e-commerce application.

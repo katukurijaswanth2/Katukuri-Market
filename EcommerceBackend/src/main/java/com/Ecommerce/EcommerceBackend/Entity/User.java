@@ -1,5 +1,7 @@
-
 package com.Ecommerce.EcommerceBackend.Entity;
+
+
+
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
@@ -49,17 +51,12 @@ public class User {
     @Column(unique = true, length = 10)
     private String phoneNumber;
 
-    // Profile picture stored as binary data in PostgreSQL
-    @Lob
-    @Column(name = "profile_image")
-    private byte[] profileImage;
-
-    @Column(length = 100)
-    private String profileImageContentType;
+    private String profileImage;
 
     @Column(nullable = false)
     @Builder.Default
     private Boolean emailVerified = false;
+
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -76,4 +73,6 @@ public class User {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
+
+
 }
