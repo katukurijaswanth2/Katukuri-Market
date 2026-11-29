@@ -1,10 +1,12 @@
 package com.Ecommerce.EcommerceBackend.service;
+
 import com.Ecommerce.EcommerceBackend.DTO.*;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -13,11 +15,14 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
+
+    private static final long MAX_IMAGE_SIZE = 2L * 1024 * 1024; // 2 MB
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -39,7 +44,9 @@ public class UserServiceImpl implements UserService {
             );
         }
 
-        String phone = request.getPhoneNumber();
+        String phone = request.getPhoneNumber() == null
+                ? null
+                : request.getPhoneNumber().trim();
 
         if (phone != null && !phone.isBlank()
                 && userRepository.existsByPhoneNumber(phone)) {
@@ -54,23 +61,22 @@ public class UserServiceImpl implements UserService {
                 .firstName(request.getFirstName().trim())
                 .lastName(request.getLastName().trim())
                 .email(email)
-                .password(
-                        passwordEncoder.encode(request.getPassword())
-                )
+                .password(passwordEncoder.encode(request.getPassword()))
                 .phoneNumber(phone)
                 .emailVerified(false)
                 .build();
 
-        // Save profile picture in PostgreSQL BYTEA
+        // Validate and save profile picture in PostgreSQL BYTEA
         if (profileImage != null && !profileImage.isEmpty()) {
 
-            validateImage(profileImage);
-
             try {
-                user.setProfileImage(profileImage.getBytes());
-                user.setProfileImageContentType(
-                        profileImage.getContentType()
-                );
+                byte[] bytes = profileImage.getBytes();
+
+                String detectedType = validateImage(profileImage, bytes);
+
+                user.setProfileImage(bytes);
+                user.setProfileImageContentType(detectedType);
+
             } catch (IOException e) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -79,9 +85,16 @@ public class UserServiceImpl implements UserService {
             }
         }
 
-        User savedUser = userRepository.save(user);
+        try {
+            User savedUser = userRepository.save(user);
+            return mapToResponse(savedUser);
 
-        return mapToResponse(savedUser);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email or phone number already registered"
+            );
+        }
     }
 
     @Override
@@ -113,27 +126,53 @@ public class UserServiceImpl implements UserService {
         return mapToResponse(user);
     }
 
-    private void validateImage(MultipartFile image) {
+    // Checks size and the REAL file signature (not just the header the client sends)
+    private String validateImage(MultipartFile image, byte[] bytes) {
 
-        if (image.getSize() > 2 * 1024 * 1024) {
+        if (image.getSize() > MAX_IMAGE_SIZE) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Profile image must be smaller than 2 MB"
             );
         }
 
-        String contentType = image.getContentType();
+        String detectedType = detectImageType(bytes);
 
-        if (contentType == null ||
-                !(contentType.equals("image/jpeg") ||
-                        contentType.equals("image/png") ||
-                        contentType.equals("image/webp"))) {
-
+        if (detectedType == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Only JPEG, PNG and WEBP images are allowed"
             );
         }
+
+        return detectedType;
+    }
+
+    private String detectImageType(byte[] b) {
+
+        // JPEG: FF D8 FF
+        if (b.length >= 3
+                && (b[0] & 0xFF) == 0xFF
+                && (b[1] & 0xFF) == 0xD8
+                && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+
+        // PNG: 89 50 4E 47
+        if (b.length >= 4
+                && (b[0] & 0xFF) == 0x89
+                && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "image/png";
+        }
+
+        // WEBP: "RIFF" .... "WEBP"
+        if (b.length >= 12
+                && new String(b, 0, 4, StandardCharsets.US_ASCII).equals("RIFF")
+                && new String(b, 8, 4, StandardCharsets.US_ASCII).equals("WEBP")) {
+            return "image/webp";
+        }
+
+        return null;
     }
 
     private UserResponse mapToResponse(User user) {
@@ -144,12 +183,9 @@ public class UserServiceImpl implements UserService {
                 .lastName(user.getLastName())
                 .email(user.getEmail())
                 .phoneNumber(user.getPhoneNumber())
-                .profileImageContentType(
-                        user.getProfileImageContentType()
-                )
-                .emailVerified(user.getEmailVerified())
+                .profileImageContentType(user.getProfileImageContentType())
+                .emailVerified(user.getEmailVerified())   // Boolean wrapper -> getEmailVerified()
                 .createdAt(user.getCreatedAt())
                 .build();
     }
 }
-

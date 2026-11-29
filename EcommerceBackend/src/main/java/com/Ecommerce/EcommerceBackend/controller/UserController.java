@@ -1,13 +1,11 @@
 package com.Ecommerce.EcommerceBackend.controller;
 
-
 import com.Ecommerce.EcommerceBackend.DTO.LoginRequest;
 import com.Ecommerce.EcommerceBackend.DTO.RegisterRequest;
 import com.Ecommerce.EcommerceBackend.DTO.UserResponse;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
 import com.Ecommerce.EcommerceBackend.service.UserService;
-
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -25,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/users")
@@ -43,28 +42,28 @@ public class UserController {
     public ResponseEntity<UserResponse> registerUser(
 
             @RequestParam
-            @NotBlank
+            @NotBlank(message = "First name is required")
             @Size(max = 50)
             String firstName,
 
             @RequestParam
-            @NotBlank
+            @NotBlank(message = "Last name is required")
             @Size(max = 50)
             String lastName,
 
             @RequestParam
-            @NotBlank
-            @Email
+            @NotBlank(message = "Email is required")
+            @Email(message = "Invalid email format")
             String email,
 
             @RequestParam
-            @NotBlank
-            @Size(min = 8, max = 100)
+            @NotBlank(message = "Password is required")
+            @Size(min = 8, max = 100, message = "Password must be 8 to 100 characters")
             String password,
 
             @RequestParam
-            @NotBlank
-            @Pattern(regexp = "^[0-9]{10}$")
+            @NotBlank(message = "Phone number is required")
+            @Pattern(regexp = "^[0-9]{10}$", message = "Phone number must be exactly 10 digits")
             String phoneNumber,
 
             @RequestPart(value = "profileImage", required = false)
@@ -84,7 +83,6 @@ public class UserController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
-    // GET CUSTOMER PROFILE IMAGE
 
     // CUSTOMER LOGIN
     @PostMapping("/login")
@@ -100,7 +98,7 @@ public class UserController {
             @PathVariable Long userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "User not found"));
 
         UserResponse response = new UserResponse();
@@ -111,8 +109,9 @@ public class UserController {
         response.setEmail(user.getEmail());
         response.setPhoneNumber(user.getPhoneNumber());
         response.setProfileImageContentType(user.getProfileImageContentType());
-        response.setEmailVerified(user.isEmailVerified());   // fixed
+        response.setEmailVerified(user.getEmailVerified());   // Boolean wrapper
         response.setCreatedAt(user.getCreatedAt());
+
         return ResponseEntity.ok(response);
     }
 
@@ -122,12 +121,12 @@ public class UserController {
             @PathVariable Long userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "User not found"));
 
         if (user.getProfileImage() == null ||
                 user.getProfileImage().length == 0) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Profile image not found");
         }
 
