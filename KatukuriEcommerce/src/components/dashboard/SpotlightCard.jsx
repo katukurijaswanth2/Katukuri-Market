@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-
-const getImage = (p) => p?.imageUrl || p?.image || p?.imagePath || p?.productImage || null;
+import { getProductImageUrl } from "../../services/productService";
 
 function SpotlightCard({ products }) {
   const featured = [...products]
@@ -8,6 +7,7 @@ function SpotlightCard({ products }) {
     .slice(0, 5);
 
   const [index, setIndex] = useState(0);
+  const [imgFailed, setImgFailed] = useState({}); // track broken images per product
 
   if (featured.length === 0) {
     return (
@@ -20,7 +20,8 @@ function SpotlightCard({ products }) {
 
   const safeIndex = index % featured.length;
   const product = featured[safeIndex];
-  const image = getImage(product);
+  const id = product.productId ?? product.id;
+  const showImage = id != null && !imgFailed[id];
 
   const go = (step) =>
     setIndex((safeIndex + step + featured.length) % featured.length);
@@ -36,8 +37,12 @@ function SpotlightCard({ products }) {
         </button>
 
         <div className="spot-card">
-          {image ? (
-            <img src={image} alt={product.productName} />
+          {showImage ? (
+            <img
+              src={getProductImageUrl(id)}
+              alt={product.productName}
+              onError={() => setImgFailed((prev) => ({ ...prev, [id]: true }))}
+            />
           ) : (
             <i className="fa-solid fa-box"></i>
           )}

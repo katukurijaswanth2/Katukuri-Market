@@ -1,7 +1,7 @@
 import React from "react";
 
 function AdminHeader({
-  adminName = "Admin",
+  adminName = "Jaswanth",
   recycleCount = 0,
   onOpenMenu,
   onOpenRecycleBin,
