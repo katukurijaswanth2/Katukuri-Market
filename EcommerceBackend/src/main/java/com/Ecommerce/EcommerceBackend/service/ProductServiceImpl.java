@@ -37,7 +37,6 @@ public class ProductServiceImpl implements ProductService {
             );
         }
 
-        // Check image size
         if (image.getSize() > MAX_IMAGE_SIZE) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -45,7 +44,6 @@ public class ProductServiceImpl implements ProductService {
             );
         }
 
-        // Check image content type
         String contentType = image.getContentType();
 
         if (contentType == null ||
@@ -58,7 +56,6 @@ public class ProductServiceImpl implements ProductService {
             );
         }
 
-        // Store image information
         product.setImageName(image.getOriginalFilename());
         product.setImageType(contentType);
         product.setImageSize(image.getSize());
@@ -73,25 +70,38 @@ public class ProductServiceImpl implements ProductService {
 
         uploadImage(product, image);
 
+        // New products should always be active
+        product.setIsDeleted(false);
+
         return productRepository.save(product);
     }
 
-    // Get all products
+    // Get all active products
     @Override
     public List<Product> getAllProducts() {
 
-        return productRepository.findAll();
+        return productRepository.findByIsDeletedFalse();
     }
 
     // Get product by ID
     @Override
     public Product getProductById(Long productId) {
 
-        return productRepository.findById(productId)
+        Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Product not found with ID: " + productId
                 ));
+
+        // Do not allow deleted products through normal product APIs
+        if (Boolean.TRUE.equals(product.getIsDeleted())) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Product not found with ID: " + productId
+            );
+        }
+
+        return product;
     }
 
     // Update product
@@ -104,7 +114,6 @@ public class ProductServiceImpl implements ProductService {
 
         Product existingProduct = getProductById(productId);
 
-        // Copy updated product information
         BeanUtils.copyProperties(
                 product,
                 existingProduct,
@@ -114,10 +123,10 @@ public class ProductServiceImpl implements ProductService {
                 "imageType",
                 "imageSize",
                 "createdAt",
-                "updatedAt"
+                "updatedAt",
+                "isDeleted"
         );
 
-        // Update image only when a new image is provided
         if (image != null && !image.isEmpty()) {
             uploadImage(existingProduct, image);
         }
@@ -125,12 +134,65 @@ public class ProductServiceImpl implements ProductService {
         return productRepository.save(existingProduct);
     }
 
-    // Delete product
+    // Soft delete - Move product to recycle bin
     @Override
     @Transactional
     public void deleteProduct(Long productId) {
 
         Product product = getProductById(productId);
+
+        product.setIsDeleted(true);
+
+        productRepository.save(product);
+    }
+
+    // Get all deleted products
+    @Override
+    public List<Product> getDeletedProducts() {
+
+        return productRepository.findByIsDeletedTrue();
+    }
+
+    // Restore product from recycle bin
+    @Override
+    @Transactional
+    public void restoreProduct(Long productId) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found with ID: " + productId
+                ));
+
+        if (!Boolean.TRUE.equals(product.getIsDeleted())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Product is not in the recycle bin"
+            );
+        }
+
+        product.setIsDeleted(false);
+
+        productRepository.save(product);
+    }
+
+    // Permanently delete product
+    @Override
+    @Transactional
+    public void permanentlyDeleteProduct(Long productId) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found with ID: " + productId
+                ));
+
+        if (!Boolean.TRUE.equals(product.getIsDeleted())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only deleted products can be permanently deleted"
+            );
+        }
 
         productRepository.delete(product);
     }

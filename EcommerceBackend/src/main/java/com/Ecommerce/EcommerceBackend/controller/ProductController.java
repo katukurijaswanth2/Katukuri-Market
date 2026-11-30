@@ -38,10 +38,13 @@ public class ProductController {
                 .body(savedProduct);
     }
 
-    // Get all products
+    // Get all active products
     @GetMapping
     public ResponseEntity<List<Product>> getAllProducts() {
-        return ResponseEntity.ok(productService.getAllProducts());
+
+        return ResponseEntity.ok(
+                productService.getAllProducts()
+        );
     }
 
     // Get product by ID
@@ -73,14 +76,49 @@ public class ProductController {
         return ResponseEntity.ok(updatedProduct);
     }
 
-    // Delete product
+    // Soft delete - Move product to Recycle Bin
     @DeleteMapping("/{productId}")
     public ResponseEntity<String> deleteProduct(
             @PathVariable Long productId) {
 
         productService.deleteProduct(productId);
 
-        return ResponseEntity.ok("Product deleted successfully");
+        return ResponseEntity.ok(
+                "Product moved to Recycle Bin successfully"
+        );
+    }
+
+    // Get all deleted products (Recycle Bin)
+    @GetMapping("/recycle-bin")
+    public ResponseEntity<List<Product>> getDeletedProducts() {
+
+        return ResponseEntity.ok(
+                productService.getDeletedProducts()
+        );
+    }
+
+    // Restore product from Recycle Bin
+    @PutMapping("/restore/{productId}")
+    public ResponseEntity<String> restoreProduct(
+            @PathVariable Long productId) {
+
+        productService.restoreProduct(productId);
+
+        return ResponseEntity.ok(
+                "Product restored successfully"
+        );
+    }
+
+    // Permanently delete product from database
+    @DeleteMapping("/permanent-delete/{productId}")
+    public ResponseEntity<String> permanentlyDeleteProduct(
+            @PathVariable Long productId) {
+
+        productService.permanentlyDeleteProduct(productId);
+
+        return ResponseEntity.ok(
+                "Product permanently deleted from database"
+        );
     }
 
     // Get product image
@@ -88,9 +126,11 @@ public class ProductController {
     public ResponseEntity<byte[]> getProductImage(
             @PathVariable Long productId) {
 
-        Product product = productService.getProductById(productId);
+        Product product =
+                productService.getProductById(productId);
 
-        byte[] image = productService.getProductImage(productId);
+        byte[] image =
+                productService.getProductImage(productId);
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(

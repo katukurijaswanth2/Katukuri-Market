@@ -25,7 +25,6 @@ public class Product {
     @Column(nullable = false, length = 200)
     private String productName;
 
-
     @Column(length = 3000)
     private String description;
 
@@ -33,15 +32,19 @@ public class Product {
     private String shortDescription;
 
     private String brand;
+
     // Pricing information
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
     // Inventory information
-
     private Boolean inStock = true;
 
     private Boolean available = true;
+
+    // Soft delete
+    @Column(nullable = false)
+    private Boolean isDeleted = false;
 
     // Product specifications
     private String color;
@@ -70,6 +73,13 @@ public class Product {
     private LocalDateTime createdAt = LocalDateTime.now();
 
     private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @PrePersist
+    public void onCreate() {
+        this.isDeleted = false;
+        this.createdAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now();
+    }
 
     @PreUpdate
     public void updateTimestamp() {

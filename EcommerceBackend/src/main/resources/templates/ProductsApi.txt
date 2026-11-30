@@ -1,0 +1,10 @@
+Method	Endpoint	Description
+POST	/api/products	Add product
+GET	/api/products	Get active products
+GET	/api/products/{productId}	Get product by ID
+PUT	/api/products/{productId}	Update product
+DELETE	/api/products/{productId}	Soft delete
+GET	/api/products/recycle-bin	Get Recycle Bin products
+PUT	/api/products/restore/{productId}	Restore product
+DELETE	/api/products/permanent-delete/{productId}	Permanent delete
+GET	/api/products/{productId}/image	Get product image
