@@ -1,3 +1,4 @@
+
 package com.Ecommerce.EcommerceBackend.controller;
 
 import com.Ecommerce.EcommerceBackend.DTO.LoginRequest;
@@ -25,10 +26,13 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
 @Validated
+@CrossOrigin(origins = "*")
 public class UserController {
 
     private final UserService userService;
@@ -58,12 +62,14 @@ public class UserController {
 
             @RequestParam
             @NotBlank(message = "Password is required")
-            @Size(min = 8, max = 100, message = "Password must be 8 to 100 characters")
+            @Size(min = 8, max = 100,
+                    message = "Password must be 8 to 100 characters")
             String password,
 
             @RequestParam
             @NotBlank(message = "Phone number is required")
-            @Pattern(regexp = "^[0-9]{10}$", message = "Phone number must be exactly 10 digits")
+            @Pattern(regexp = "^[0-9]{10}$",
+                    message = "Phone number must be exactly 10 digits")
             String phoneNumber,
 
             @RequestPart(value = "profileImage", required = false)
@@ -92,7 +98,34 @@ public class UserController {
         return ResponseEntity.ok(userService.loginUser(request));
     }
 
-    // GET CUSTOMER DETAILS
+    // GET ALL CUSTOMERS
+    @GetMapping
+    public ResponseEntity<List<UserResponse>> getAllUsers() {
+
+        List<UserResponse> users = userRepository.findAll()
+                .stream()
+                .map(user -> {
+
+                    UserResponse response = new UserResponse();
+
+                    response.setUserId(user.getUserId());
+                    response.setFirstName(user.getFirstName());
+                    response.setLastName(user.getLastName());
+                    response.setEmail(user.getEmail());
+                    response.setPhoneNumber(user.getPhoneNumber());
+                    response.setProfileImageContentType(
+                            user.getProfileImageContentType());
+                    response.setEmailVerified(user.getEmailVerified());
+                    response.setCreatedAt(user.getCreatedAt());
+
+                    return response;
+                })
+                .toList();
+
+        return ResponseEntity.ok(users);
+    }
+
+    // GET CUSTOMER DETAILS BY ID
     @GetMapping("/{userId}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long userId) {
@@ -108,8 +141,9 @@ public class UserController {
         response.setLastName(user.getLastName());
         response.setEmail(user.getEmail());
         response.setPhoneNumber(user.getPhoneNumber());
-        response.setProfileImageContentType(user.getProfileImageContentType());
-        response.setEmailVerified(user.getEmailVerified());   // Boolean wrapper
+        response.setProfileImageContentType(
+                user.getProfileImageContentType());
+        response.setEmailVerified(user.getEmailVerified());
         response.setCreatedAt(user.getCreatedAt());
 
         return ResponseEntity.ok(response);
@@ -126,6 +160,7 @@ public class UserController {
 
         if (user.getProfileImage() == null ||
                 user.getProfileImage().length == 0) {
+
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Profile image not found");
         }

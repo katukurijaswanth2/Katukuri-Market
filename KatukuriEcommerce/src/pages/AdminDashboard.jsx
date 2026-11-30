@@ -1,10 +1,13 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-import React, { useCallback, useEffect, useState } from "react";
-
+import Sidebar from "../components/layout/Sidebar";
 import AdminHeader from "../components/common/AdminHeader";
 import StatCard from "../components/common/StatCard";
+import InventoryReport from "../components/dashboard/InventoryReport";
+import SpotlightCard from "../components/dashboard/SpotlightCard";
 import ProductForm from "../components/products/ProductForm";
 import ProductTable from "../components/products/ProductTable";
+import UserTable from "../components/users/UserTable";
 
 import {
   getAllProducts,
@@ -15,16 +18,38 @@ import {
   restoreProduct,
   permanentlyDeleteProduct,
 } from "../services/productService";
+import { getAllUsers } from "../services/userService,js";
+
+const getErrorMessage = (err, fallback) =>
+  err.response?.data?.message ||
+  (typeof err.response?.data === "string" ? err.response.data : err.message) ||
+  fallback;
+
+const getId = (p) => p.productId ?? p.id;
+
+const matches = (p, term) => {
+  const t = term.trim().toLowerCase();
+  if (!t) return true;
+  return [p.productName, p.brand, String(getId(p))]
+    .filter(Boolean)
+    .some((v) => String(v).toLowerCase().includes(t));
+};
 
 function AdminDashboard() {
-
+  // Data
   const [products, setProducts] = useState([]);
   const [deletedProducts, setDeletedProducts] = useState([]);
+  const [users, setUsers] = useState([]);
 
+  // UI state
+  // view: "overview" | "products" | "recycle" | "customers"
+  const [view, setView] = useState("overview");
   const [selectedProduct, setSelectedProduct] = useState(null);
-
   const [showForm, setShowForm] = useState(false);
-  const [showRecycleBin, setShowRecycleBin] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
@@ -32,78 +57,85 @@ function AdminDashboard() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // Common error handler
-  const getErrorMessage = (err, fallback) => {
-    return (
-      err.response?.data?.message ||
-      (typeof err.response?.data === "string"
-        ? err.response.data
-        : err.message) ||
-      fallback
-    );
-  };
+  /* ---------- Loaders ---------- */
 
-  // Load active products
   const loadProducts = useCallback(async () => {
     try {
-      setError("");
-      setFetching(true);
-
       const data = await getAllProducts();
-
       setProducts(Array.isArray(data) ? data : []);
-
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Unable to load products")
-      );
-    } finally {
-      setFetching(false);
+      setError(getErrorMessage(err, "Unable to load products"));
     }
   }, []);
 
-  // Load deleted products
   const loadDeletedProducts = useCallback(async () => {
     try {
-      setError("");
-      setFetching(true);
-
       const data = await getDeletedProducts();
-
       setDeletedProducts(Array.isArray(data) ? data : []);
-
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Unable to load recycle bin")
-      );
-    } finally {
-      setFetching(false);
+      setError(getErrorMessage(err, "Unable to load recycle bin"));
     }
   }, []);
 
-  // Initial product loading
-  useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+  const loadUsers = useCallback(async () => {
+    try {
+      const data = await getAllUsers();
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to load customers"));
+    }
+  }, []);
 
-  // Refresh current view
-  const refreshCurrentView = () => {
-    if (showRecycleBin) {
-      loadDeletedProducts();
+  const refreshAll = useCallback(async () => {
+    setError("");
+    setFetching(true);
+    await Promise.all([loadProducts(), loadDeletedProducts()]);
+    setFetching(false);
+  }, [loadProducts, loadDeletedProducts]);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
+  const handleRefresh = async () => {
+    if (view === "customers") {
+      setFetching(true);
+      setError("");
+      await loadUsers();
+      setFetching(false);
     } else {
-      loadProducts();
+      refreshAll();
     }
   };
 
-  // Open Add Product form
+  /* ---------- Navigation ---------- */
+
+  const changeView = async (next) => {
+    setView(next);
+    setShowForm(false);
+    setSelectedProduct(null);
+    setSearch("");
+    setMessage("");
+    setError("");
+    setMobileOpen(false);
+
+    if (next === "customers") {
+      setFetching(true);
+      await loadUsers();
+      setFetching(false);
+    }
+  };
+
+  /* ---------- Product actions ---------- */
+
   const handleAdd = () => {
     setSelectedProduct(null);
     setMessage("");
     setError("");
+    setMobileOpen(false);
     setShowForm(true);
   };
 
-  // Open Edit Product form
   const handleEdit = (product) => {
     setSelectedProduct(product);
     setMessage("");
@@ -111,7 +143,6 @@ function AdminDashboard() {
     setShowForm(true);
   };
 
-  // Add or Update product
   const handleSave = async (formData) => {
     try {
       setLoading(true);
@@ -119,432 +150,389 @@ function AdminDashboard() {
       setError("");
 
       if (selectedProduct) {
-
-        const id =
-          selectedProduct.productId ?? selectedProduct.id;
-
-        await updateProduct(id, formData);
-
+        await updateProduct(getId(selectedProduct), formData);
         setMessage("Product updated successfully!");
-
       } else {
-
         await createProduct(formData);
-
         setMessage("Product added successfully!");
       }
 
       setShowForm(false);
       setSelectedProduct(null);
-
       await loadProducts();
-
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Failed to save product")
-      );
+      setError(getErrorMessage(err, "Failed to save product"));
     } finally {
       setLoading(false);
     }
   };
 
-  // Soft Delete Product
   const handleDelete = async (id) => {
-
-    const confirmed = window.confirm(
-      `Are you sure you want to move product ID ${id} to the Recycle Bin?`
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm(`Are you sure you want to move product ID ${id} to the Recycle Bin?`)) return;
 
     try {
       setError("");
       setMessage("");
-
       await removeProduct(id);
-
-      setMessage(
-        `Product ID ${id} moved to Recycle Bin successfully!`
-      );
-
-      await loadProducts();
-
+      setMessage(`Product ID ${id} moved to Recycle Bin successfully!`);
+      await Promise.all([loadProducts(), loadDeletedProducts()]);
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Failed to move product to Recycle Bin")
-      );
+      setError(getErrorMessage(err, "Failed to move product to Recycle Bin"));
     }
   };
 
-  // Restore Product
   const handleRestore = async (id) => {
-
-    const confirmed = window.confirm(
-      `Are you sure you want to restore product ID ${id}?`
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm(`Are you sure you want to restore product ID ${id}?`)) return;
 
     try {
       setError("");
       setMessage("");
-
       await restoreProduct(id);
-
-      setMessage(
-        `Product ID ${id} restored successfully!`
-      );
-
-      await loadDeletedProducts();
-
+      setMessage(`Product ID ${id} restored successfully!`);
+      await Promise.all([loadProducts(), loadDeletedProducts()]);
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Failed to restore product")
-      );
+      setError(getErrorMessage(err, "Failed to restore product"));
     }
   };
 
-  // Permanently Delete Product
   const handlePermanentDelete = async (id) => {
-
-    const confirmed = window.confirm(
-      `WARNING! Are you sure you want to permanently delete product ID ${id}? This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        `WARNING! Are you sure you want to permanently delete product ID ${id}? This action cannot be undone.`
+      )
+    )
+      return;
 
     try {
       setError("");
       setMessage("");
-
       await permanentlyDeleteProduct(id);
-
-      setMessage(
-        `Product ID ${id} permanently deleted!`
-      );
-
+      setMessage(`Product ID ${id} permanently deleted!`);
       await loadDeletedProducts();
-
     } catch (err) {
-      setError(
-        getErrorMessage(err, "Failed to permanently delete product")
-      );
+      setError(getErrorMessage(err, "Failed to permanently delete product"));
     }
   };
 
-  // Switch to All Products
-  const handleShowProducts = () => {
-    setShowRecycleBin(false);
-    setShowForm(false);
-    setSelectedProduct(null);
-    setMessage("");
-    setError("");
+  /* ---------- Derived data ---------- */
 
-    loadProducts();
-  };
-
-  // Switch to Recycle Bin
-  const handleShowRecycleBin = () => {
-    setShowRecycleBin(true);
-    setShowForm(false);
-    setSelectedProduct(null);
-    setMessage("");
-    setError("");
-
-    loadDeletedProducts();
-  };
-
-  // Dashboard statistics
   const totalProducts = products.length;
+  const availableProducts = products.filter((p) => p.available).length;
+  const stockProducts = products.filter((p) => p.inStock).length;
 
-  const availableProducts = products.filter(
-    (product) => product.available
-  ).length;
+  const pct = (n) => (totalProducts ? Math.round((n / totalProducts) * 100) : 0);
 
-  const stockProducts = products.filter(
-    (product) => product.inStock
-  ).length;
+  const recentProducts = useMemo(
+    () =>
+      [...products]
+        .sort((a, b) => (getId(b) ?? 0) - (getId(a) ?? 0))
+        .filter((p) => matches(p, search))
+        .slice(0, 5),
+    [products, search]
+  );
 
-  return (
-    <div className="dashboard">
+  const filteredProducts = useMemo(
+    () => products.filter((p) => matches(p, search)),
+    [products, search]
+  );
 
-      {/* Header */}
-      <AdminHeader onAddProduct={handleAdd} />
+  const filteredDeleted = useMemo(
+    () => deletedProducts.filter((p) => matches(p, search)),
+    [deletedProducts, search]
+  );
 
-      {/* Success Message */}
-      {message && (
-        <div className="alert success-alert">
-          <i className="fa-solid fa-circle-check"></i>
-          {" "}{message}
-        </div>
-      )}
+  /* ---------- Reusable pieces ---------- */
 
-      {/* Error Message */}
-      {error && (
-        <div className="alert error-alert">
-          <i className="fa-solid fa-circle-exclamation"></i>
-          {" "}{error}
-        </div>
-      )}
+  const statusPills = (p) => (
+    <>
+      <span className={`status ${p.available ? "success" : "danger"}`}>
+        <i className={`fa-solid ${p.available ? "fa-circle-check" : "fa-circle-xmark"}`}></i>
+        {p.available ? "Available" : "Unavailable"}
+      </span>{" "}
+      <span className={`status ${p.inStock ? "success" : "danger"}`}>
+        <i className={`fa-solid ${p.inStock ? "fa-box" : "fa-box-open"}`}></i>
+        {p.inStock ? "In stock" : "Out of stock"}
+      </span>
+    </>
+  );
 
-      {/* Dashboard Statistics */}
-      {!showRecycleBin && !showForm && (
-        <div className="stats-grid">
+  const searchBox = (
+    <div className="search-box">
+      <i className="fa-solid fa-magnifying-glass"></i>
+      <input
+        type="text"
+        placeholder="Search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+    </div>
+  );
 
-          <StatCard
-            title="Total Products"
-            value={totalProducts}
-            icon={<i className="fa-solid fa-box"></i>}
-            description="Active products in your database"
-          />
+  const refreshBtn = (
+    <button className="refresh-btn" onClick={handleRefresh} disabled={fetching}>
+      <i className={`fa-solid fa-rotate ${fetching ? "fa-spin" : ""}`}></i> Refresh
+    </button>
+  );
 
-          <StatCard
-            title="Available Products"
-            value={availableProducts}
-            icon={<i className="fa-solid fa-cart-shopping"></i>}
-            description="Products available for customers"
-          />
+  const loadingBlock = (
+    <div className="loading-message">
+      <i className="fa-solid fa-spinner fa-spin"></i> Loading...
+    </div>
+  );
 
-          <StatCard
-            title="In Stock"
-            value={stockProducts}
-            icon={<i className="fa-solid fa-warehouse"></i>}
-            description="Products currently in stock"
-          />
-
-        </div>
-      )}
-
-      {/* Add / Edit Product Form */}
-      {showForm ? (
-
-        <ProductForm
-          product={selectedProduct}
-          onSave={handleSave}
-          onCancel={() => {
-            setShowForm(false);
-            setSelectedProduct(null);
-          }}
-          loading={loading}
-        />
-
-      ) : (
-
-        <section className="products-section">
-
-          {/* Section Heading */}
-          <div className="section-heading">
-
-            <div>
-              <h2>
-                {showRecycleBin ? (
-                  <>
-                    <i className="fa-solid fa-trash-can"></i>
-                    {" "}Recycle Bin
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-box"></i>
-                    {" "}All Products
-                  </>
-                )}
-              </h2>
-
-              <p>
-                {showRecycleBin
-                  ? "Manage your deleted products, restore or permanently delete them."
-                  : "Manage your product inventory"}
-              </p>
-            </div>
-
-            <div className="dashboard-actions">
-
-              {/* All Products Button */}
-              <button
-                className={`refresh-btn ${
-                  !showRecycleBin ? "active-view-btn" : ""
-                }`}
-                onClick={handleShowProducts}
-              >
-                <i className="fa-solid fa-box"></i>
-                {" "}All Products
-              </button>
-
-              {/* Recycle Bin Button */}
-              <button
-                className={`refresh-btn ${
-                  showRecycleBin ? "active-view-btn" : ""
-                }`}
-                onClick={handleShowRecycleBin}
-              >
-                <i className="fa-solid fa-trash-can"></i>
-                {" "}Recycle Bin
-                {deletedProducts.length > 0 && (
-                  <span className="recycle-count">
-                    {deletedProducts.length}
+  const renderRecycleBin = () =>
+    filteredDeleted.length === 0 ? (
+      <div className="empty-recycle-bin">
+        <i className="fa-solid fa-trash-can"></i>
+        <h3>{deletedProducts.length === 0 ? "Recycle Bin is Empty" : "No matches"}</h3>
+        <p>
+          {deletedProducts.length === 0
+            ? "There are no deleted products available."
+            : "Try a different search term."}
+        </p>
+      </div>
+    ) : (
+      <div className="table-container">
+        <table className="product-table recycle-table">
+          <thead>
+            <tr>
+              <th>Product ID</th>
+              <th>Product Name</th>
+              <th>Brand</th>
+              <th>Price</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredDeleted.map((product) => (
+              <tr key={product.productId}>
+                <td>#{product.productId}</td>
+                <td><strong>{product.productName}</strong></td>
+                <td>{product.brand || "N/A"}</td>
+                <td>₹{product.price}</td>
+                <td>
+                  <span className="status danger">
+                    <i className="fa-solid fa-trash-can"></i> Deleted
                   </span>
-                )}
-              </button>
+                </td>
+                <td>
+                  <div className="recycle-actions">
+                    <button
+                      className="restore-btn"
+                      onClick={() => handleRestore(product.productId)}
+                      title="Restore Product"
+                    >
+                      <i className="fa-solid fa-rotate-left"></i> Restore
+                    </button>
+                    <button
+                      className="permanent-delete-btn"
+                      onClick={() => handlePermanentDelete(product.productId)}
+                      title="Permanently Delete Product"
+                    >
+                      <i className="fa-solid fa-trash"></i> Delete Permanently
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
 
-              {/* Refresh Button */}
-              <button
-                className="refresh-btn"
-                onClick={refreshCurrentView}
-                disabled={fetching}
-              >
-                <i className="fa-solid fa-rotate"></i>
-                {" "}Refresh
-              </button>
+  /* ---------- Views ---------- */
 
-            </div>
+  const renderOverview = () => (
+    <>
+      <div className="stats-grid">
+        <StatCard
+          title="Total products"
+          value={totalProducts}
+          icon={<i className="fa-solid fa-cube"></i>}
+          chip="Active"
+          description="Active products in your database"
+        />
+        <StatCard
+          title="Available products"
+          value={availableProducts}
+          icon={<i className="fa-solid fa-cart-shopping"></i>}
+          chip={`${pct(availableProducts)}%`}
+          description="Products available for customers"
+        />
+        <StatCard
+          title="In stock"
+          value={stockProducts}
+          icon={<i className="fa-solid fa-warehouse"></i>}
+          chip={`${pct(stockProducts)}%`}
+          description="Products currently in stock"
+        />
+        <StatCard
+          title="In recycle bin"
+          value={deletedProducts.length}
+          icon={<i className="fa-solid fa-trash-can"></i>}
+          chip={deletedProducts.length}
+          tone="down"
+          description="Soft-deleted products"
+        />
+      </div>
 
+      <InventoryReport products={products} />
+
+      <div className="bottom-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Latest products</h2>
+            <div className="panel-tools">{searchBox}</div>
           </div>
 
-          {/* Loading */}
           {fetching ? (
-
-            <div className="loading-message">
-              <i className="fa-solid fa-spinner fa-spin"></i>
-              {" "}Loading products...
-            </div>
-
+            loadingBlock
+          ) : recentProducts.length === 0 ? (
+            <div className="empty-row-box">No products found.</div>
           ) : (
-
-            <>
-              {/* Active Products */}
-              {!showRecycleBin && (
-
-                <ProductTable
-                  products={products}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                />
-
-              )}
-
-              {/* Recycle Bin */}
-              {showRecycleBin && (
-
-                <div className="recycle-bin-container">
-
-                  {deletedProducts.length === 0 ? (
-
-                    <div className="empty-recycle-bin">
-
-                      <i className="fa-solid fa-trash-can"></i>
-
-                      <h3>Recycle Bin is Empty</h3>
-
-                      <p>
-                        There are no deleted products available.
-                      </p>
-
-                    </div>
-
-                  ) : (
-
-                    <div className="table-responsive">
-
-                      <table className="products-table recycle-table">
-
-                        <thead>
-                          <tr>
-                            <th>Product ID</th>
-                            <th>Product Name</th>
-                            <th>Brand</th>
-                            <th>Price</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-
-                        <tbody>
-
-                          {deletedProducts.map((product) => (
-
-                            <tr key={product.productId}>
-
-                              <td>
-                                #{product.productId}
-                              </td>
-
-                              <td>
-                                <strong>
-                                  {product.productName}
-                                </strong>
-                              </td>
-
-                              <td>
-                                {product.brand || "N/A"}
-                              </td>
-
-                              <td>
-                                ₹{product.price}
-                              </td>
-
-                              <td>
-                                <span className="deleted-status">
-                                  <i className="fa-solid fa-trash-can"></i>
-                                  {" "}Deleted
-                                </span>
-                              </td>
-
-                              <td>
-
-                                <div className="recycle-actions">
-
-                                  {/* Restore Button */}
-                                  <button
-                                    className="restore-btn"
-                                    onClick={() =>
-                                      handleRestore(product.productId)
-                                    }
-                                    title="Restore Product"
-                                  >
-                                    <i className="fa-solid fa-rotate-left"></i>
-                                    {" "}Restore
-                                  </button>
-
-                                  {/* Permanent Delete Button */}
-                                  <button
-                                    className="permanent-delete-btn"
-                                    onClick={() =>
-                                      handlePermanentDelete(product.productId)
-                                    }
-                                    title="Permanently Delete Product"
-                                  >
-                                    <i className="fa-solid fa-trash"></i>
-                                    {" "}Delete Permanently
-                                  </button>
-
-                                </div>
-
-                              </td>
-
-                            </tr>
-
-                          ))}
-
-                        </tbody>
-
-                      </table>
-
-                    </div>
-
-                  )}
-
-                </div>
-
-              )}
-
-            </>
-
+            <div className="table-container">
+              <table className="product-table compact">
+                <thead>
+                  <tr>
+                    <th>Product ID</th>
+                    <th>Item</th>
+                    <th>Brand</th>
+                    <th>Price</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentProducts.map((p) => (
+                    <tr key={getId(p)}>
+                      <td>#{getId(p)}</td>
+                      <td><strong>{p.productName}</strong></td>
+                      <td>{p.brand || "N/A"}</td>
+                      <td>₹{p.price}</td>
+                      <td>{statusPills(p)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-
         </section>
 
-      )}
+        <SpotlightCard products={products} />
+      </div>
+    </>
+  );
 
+  const renderProducts = () => (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2><i className="fa-solid fa-tag"></i> All Products</h2>
+          <p>Manage your product inventory</p>
+        </div>
+        <div className="panel-tools">
+          {searchBox}
+          {refreshBtn}
+          <button className="primary-btn" onClick={handleAdd}>
+            <i className="fa-solid fa-plus"></i> Add Product
+          </button>
+        </div>
+      </div>
+
+      {fetching ? (
+        loadingBlock
+      ) : (
+        <ProductTable products={filteredProducts} onEdit={handleEdit} onDelete={handleDelete} />
+      )}
+    </section>
+  );
+
+  const renderRecycle = () => (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2><i className="fa-solid fa-trash-can"></i> Recycle Bin</h2>
+          <p>Manage your deleted products, restore or permanently delete them.</p>
+        </div>
+        <div className="panel-tools">
+          {searchBox}
+          {refreshBtn}
+        </div>
+      </div>
+
+      {fetching ? loadingBlock : renderRecycleBin()}
+    </section>
+  );
+
+  const renderCustomers = () => (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2><i className="fa-solid fa-user"></i> Customers</h2>
+          <p>People who have registered in your store</p>
+        </div>
+        <div className="panel-tools">{refreshBtn}</div>
+      </div>
+
+      {fetching ? loadingBlock : <UserTable users={users} />}
+    </section>
+  );
+
+  return (
+    <div className={`app-shell ${collapsed ? "collapsed" : ""}`}>
+      <Sidebar
+        view={view}
+        onChangeView={changeView}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed((c) => !c)}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+        productCount={totalProducts}
+        recycleCount={deletedProducts.length}
+        onAddProduct={handleAdd}
+      />
+
+      <main className="main">
+        <AdminHeader
+          adminName="Admin"
+          recycleCount={deletedProducts.length}
+          onOpenMenu={() => setMobileOpen(true)}
+          onOpenRecycleBin={() => changeView("recycle")}
+        />
+
+        <div className="main-body">
+          {message && (
+            <div className="alert success-alert">
+              <i className="fa-solid fa-circle-check"></i> {message}
+            </div>
+          )}
+
+          {error && (
+            <div className="alert error-alert">
+              <i className="fa-solid fa-circle-exclamation"></i> {error}
+            </div>
+          )}
+
+          {showForm ? (
+            <ProductForm
+              product={selectedProduct}
+              onSave={handleSave}
+              onCancel={() => {
+                setShowForm(false);
+                setSelectedProduct(null);
+              }}
+              loading={loading}
+            />
+          ) : (
+            <>
+              {view === "overview" && renderOverview()}
+              {view === "products" && renderProducts()}
+              {view === "recycle" && renderRecycle()}
+              {view === "customers" && renderCustomers()}
+            </>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
