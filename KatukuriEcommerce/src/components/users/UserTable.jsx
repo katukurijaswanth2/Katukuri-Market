@@ -27,7 +27,7 @@ function UserTable({ users }) {
         <tbody>
           {users.map((u) => {
             const id = u.userId ?? u.id;
-            const name = u.name || u.fullName || u.username || "Unnamed";
+            const name = u.firstName  || "Unnamed";
 
             return (
               <tr key={id ?? u.email}>
@@ -39,7 +39,7 @@ function UserTable({ users }) {
                   </div>
                 </td>
                 <td>{u.email || "N/A"}</td>
-                <td>{u.phone || u.mobile || "N/A"}</td>
+                <td>{u.phoneNumber|| "N/A"}</td>
                 <td>
                   <span className={`status ${u.role === "ADMIN" ? "danger" : "success"}`}>
                     {u.role || "USER"}
