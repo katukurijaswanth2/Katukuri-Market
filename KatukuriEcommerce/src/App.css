@@ -424,6 +424,82 @@ button:disabled {
   color: #64748b;
 }
 
+/* Table action buttons */
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.edit-btn,
+.delete-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 15px;
+  transition: all 0.2s ease;
+}
+
+/* Edit icon */
+
+.edit-btn {
+  background-color: #dbeafe;
+  color: #2563eb;
+}
+
+.edit-btn:hover {
+  background-color: #bfdbfe;
+  transform: translateY(-2px);
+}
+
+/* Soft delete icon */
+
+.delete-btn {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.delete-btn:hover {
+  background-color: #fecaca;
+  transform: translateY(-2px);
+}
+
+/* Product empty state */
+
+.empty-products {
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.empty-products > i {
+  font-size: 45px;
+  color: #9ca3af;
+  margin-bottom: 12px;
+}
+
+.empty-products h3 {
+  color: #374151;
+  margin-bottom: 8px;
+}
+
+.empty-products p {
+  color: #6b7280;
+  font-size: 14px;
+}
+
+/* Status icons */
+
+.status i {
+  font-size: 12px;
+  margin-right: 3px;
+}
+
 /* Responsive */
 
 @media (max-width: 768px) {
