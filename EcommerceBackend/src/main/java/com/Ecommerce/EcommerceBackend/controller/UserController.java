@@ -1,11 +1,16 @@
-
 package com.Ecommerce.EcommerceBackend.controller;
 
 import com.Ecommerce.EcommerceBackend.DTO.LoginRequest;
-import com.Ecommerce.EcommerceBackend.DTO.RegisterRequest;
+// ===== NEW IMPORT =====
+import com.Ecommerce.EcommerceBackend.DTO.PendingRegistration;
+// ===== END NEW IMPORT =====
 import com.Ecommerce.EcommerceBackend.DTO.UserResponse;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
+import com.Ecommerce.EcommerceBackend.service.OtpService;
+// ===== NEW IMPORT =====
+import com.Ecommerce.EcommerceBackend.service.PendingRegistrationService;
+// ===== END NEW IMPORT =====
 import com.Ecommerce.EcommerceBackend.service.UserService;
 
 import jakarta.validation.Valid;
@@ -20,30 +25,42 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-
+// ===== NEW IMPORT =====
+import org.springframework.security.crypto.password.PasswordEncoder;
+// ===== END NEW IMPORT =====
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+// ===== NEW IMPORTS =====
+import java.io.IOException;
+import java.util.Base64;
+import java.util.Locale;
+// ===== END NEW IMPORTS =====
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
 @Validated
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "*") // restrict to your frontend domain in production
 public class UserController {
 
     private final UserService userService;
     private final UserRepository userRepository;
+    private final OtpService otpService;
+    // ===== NEW FIELDS =====
+    private final PendingRegistrationService pendingService;
+    private final PasswordEncoder passwordEncoder;
+    // ===== END NEW FIELDS =====
 
-    // CUSTOMER REGISTRATION
+    // ===== CHANGED: STEP 1, collect details + send OTP (nothing is saved in DB here) =====
     @PostMapping(
             value = "/register",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    public ResponseEntity<UserResponse> registerUser(
+    public ResponseEntity<String> registerUser(
 
             @RequestParam
             @NotBlank(message = "First name is required")
@@ -76,19 +93,98 @@ public class UserController {
             MultipartFile profileImage
     ) {
 
-        RegisterRequest request = new RegisterRequest();
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
 
-        request.setFirstName(firstName);
-        request.setLastName(lastName);
-        request.setEmail(email);
-        request.setPassword(password);
-        request.setPhoneNumber(phoneNumber);
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Email already registered");
+        }
 
-        UserResponse response =
-                userService.registerUser(request, profileImage);
+        // Validate the image now, so a bad image fails before any OTP is sent
+        String imageBase64 = null;
+        String imageType = null;
+        if (profileImage != null && !profileImage.isEmpty()) {
+            imageType = userService.validateProfileImage(profileImage);
+            try {
+                imageBase64 = Base64.getEncoder()
+                        .encodeToString(profileImage.getBytes());
+            } catch (IOException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Unable to read profile image");
+            }
+        }
+
+        // Send the OTP first (throws if the email is unreachable or on cooldown)
+        otpService.sendOtp(normalizedEmail);
+
+        // Then keep the details in Redis until the OTP is verified
+        PendingRegistration pending = PendingRegistration.builder()
+                .firstName(firstName.trim())
+                .lastName(lastName.trim())
+                .email(normalizedEmail)
+                .encodedPassword(passwordEncoder.encode(password))
+                .phoneNumber(phoneNumber.trim())
+                .profileImageBase64(imageBase64)
+                .profileImageContentType(imageType)
+                .build();
+
+        pendingService.save(normalizedEmail, pending);
+
+        return ResponseEntity.ok("OTP sent to " + normalizedEmail
+                + ". Verify it within 5 minutes to complete registration.");
+    }
+    // ===== END CHANGED =====
+
+    // ===== NEW: STEP 2, verify OTP, then save user in DB =====
+    @PostMapping("/verify-otp")
+    public ResponseEntity<UserResponse> verifyOtp(
+            @RequestParam
+            @NotBlank(message = "Email is required")
+            @Email(message = "Invalid email format")
+            String email,
+
+            @RequestParam
+            @NotBlank(message = "OTP is required")
+            @Pattern(regexp = "^[0-9]{6}$", message = "OTP must be 6 digits")
+            String otp) {
+
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        PendingRegistration pending = pendingService.get(normalizedEmail);
+        if (pending == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Registration expired or not found. Please register again");
+        }
+
+        // Wrong / expired OTP throws an error, nothing is saved
+        otpService.verifyOtp(normalizedEmail, otp);
+
+        // OTP matched: save the user in DB
+        UserResponse response = userService.registerVerifiedUser(pending);
+        pendingService.delete(normalizedEmail);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
+
+    // ===== NEW: RESEND OTP =====
+    @PostMapping("/resend-otp")
+    public ResponseEntity<String> resendOtp(
+            @RequestParam
+            @NotBlank(message = "Email is required")
+            @Email(message = "Invalid email format")
+            String email) {
+
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        if (pendingService.get(normalizedEmail) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Registration expired or not found. Please register again");
+        }
+
+        otpService.sendOtp(normalizedEmail);
+        return ResponseEntity.ok("OTP re-sent to " + normalizedEmail);
+    }
+    // ===== END NEW =====
 
     // CUSTOMER LOGIN
     @PostMapping("/login")
@@ -104,22 +200,7 @@ public class UserController {
 
         List<UserResponse> users = userRepository.findAll()
                 .stream()
-                .map(user -> {
-
-                    UserResponse response = new UserResponse();
-
-                    response.setUserId(user.getUserId());
-                    response.setFirstName(user.getFirstName());
-                    response.setLastName(user.getLastName());
-                    response.setEmail(user.getEmail());
-                    response.setPhoneNumber(user.getPhoneNumber());
-                    response.setProfileImageContentType(
-                            user.getProfileImageContentType());
-                    response.setEmailVerified(user.getEmailVerified());
-                    response.setCreatedAt(user.getCreatedAt());
-
-                    return response;
-                })
+                .map(this::toResponse)
                 .toList();
 
         return ResponseEntity.ok(users);
@@ -134,19 +215,7 @@ public class UserController {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "User not found"));
 
-        UserResponse response = new UserResponse();
-
-        response.setUserId(user.getUserId());
-        response.setFirstName(user.getFirstName());
-        response.setLastName(user.getLastName());
-        response.setEmail(user.getEmail());
-        response.setPhoneNumber(user.getPhoneNumber());
-        response.setProfileImageContentType(
-                user.getProfileImageContentType());
-        response.setEmailVerified(user.getEmailVerified());
-        response.setCreatedAt(user.getCreatedAt());
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(toResponse(user));
     }
 
     // GET CUSTOMER PROFILE IMAGE
@@ -173,5 +242,19 @@ public class UserController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "inline; filename=\"profile-image\"")
                 .body(user.getProfileImage());
+    }
+
+    // Shared mapper (removes the duplicated code)
+    private UserResponse toResponse(User user) {
+        UserResponse response = new UserResponse();
+        response.setUserId(user.getUserId());
+        response.setFirstName(user.getFirstName());
+        response.setLastName(user.getLastName());
+        response.setEmail(user.getEmail());
+        response.setPhoneNumber(user.getPhoneNumber());
+        response.setProfileImageContentType(user.getProfileImageContentType());
+        response.setEmailVerified(user.getEmailVerified());
+        response.setCreatedAt(user.getCreatedAt());
+        return response;
     }
 }

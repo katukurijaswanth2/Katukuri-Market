@@ -16,6 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+// ===== NEW IMPORT =====
+import java.util.Base64;
+// ===== END NEW IMPORT =====
 import java.util.Locale;
 
 @Service
@@ -27,6 +30,8 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    // (Old direct-registration method. The controller no longer uses it,
+    //  the new flow uses registerVerifiedUser below. Kept so nothing is lost.)
     @Override
     @Transactional
     public UserResponse registerUser(
@@ -48,14 +53,15 @@ public class UserServiceImpl implements UserService {
                 ? null
                 : request.getPhoneNumber().trim();
 
-        if (phone != null && !phone.isBlank()
-                && userRepository.existsByPhoneNumber(phone)) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Phone number already registered"
-            );
-        }
+        // ===== REMOVED: phone duplicate check (family members can share a phone number) =====
+        // if (phone != null && !phone.isBlank()
+        //         && userRepository.existsByPhoneNumber(phone)) {
+        //     throw new ResponseStatusException(
+        //             HttpStatus.CONFLICT,
+        //             "Phone number already registered"
+        //     );
+        // }
+        // ===== END REMOVED =====
 
         User user = User.builder()
                 .firstName(request.getFirstName().trim())
@@ -63,7 +69,7 @@ public class UserServiceImpl implements UserService {
                 .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phoneNumber(phone)
-                .emailVerified(false)
+                .emailVerified(true)
                 .build();
 
         // Validate and save profile picture in PostgreSQL BYTEA
@@ -90,12 +96,62 @@ public class UserServiceImpl implements UserService {
             return mapToResponse(savedUser);
 
         } catch (DataIntegrityViolationException e) {
+            // ===== CHANGED: only email can be a duplicate now =====
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Email or phone number already registered"
+                    "Email already registered"
             );
+            // ===== END CHANGED =====
         }
     }
+
+    // ===== NEW CODE START =====
+
+    // Used at step 1 so a bad image is rejected before any OTP is sent
+    @Override
+    public String validateProfileImage(MultipartFile image) {
+        try {
+            return validateImage(image, image.getBytes());
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Unable to read profile image");
+        }
+    }
+
+    // Called only AFTER the OTP matched. This is where the user is saved in the DB.
+    @Override
+    @Transactional
+    public UserResponse registerVerifiedUser(PendingRegistration pending) {
+
+        if (userRepository.existsByEmail(pending.getEmail())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Email already registered");
+        }
+
+        User user = User.builder()
+                .firstName(pending.getFirstName())
+                .lastName(pending.getLastName())
+                .email(pending.getEmail())
+                .password(pending.getEncodedPassword())   // already BCrypt-hashed
+                .phoneNumber(pending.getPhoneNumber())
+                .emailVerified(true)
+                .build();
+
+        if (pending.getProfileImageBase64() != null) {
+            user.setProfileImage(
+                    Base64.getDecoder().decode(pending.getProfileImageBase64()));
+            user.setProfileImageContentType(pending.getProfileImageContentType());
+        }
+
+        try {
+            return mapToResponse(userRepository.save(user));
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Email already registered");
+        }
+    }
+
+    // ===== NEW CODE END =====
 
     @Override
     @Transactional(readOnly = true)

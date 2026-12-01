@@ -18,7 +18,13 @@ target/
 *.iws
 *.iml
 *.ipr
+# Exclude sensitive API resources
+**/src/main/resources/apis/resource.txt
+# Ignore sensitive resource file
+/EcommerceBackend/src/main/resources/apis/resource.txt
 
+# Ignore Maven build output
+/EcommerceBackend/target/
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/

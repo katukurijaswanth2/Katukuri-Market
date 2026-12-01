@@ -46,7 +46,10 @@ public class User {
             regexp = "^[0-9]{10}$",
             message = "Enter a valid 10-digit phone number"
     )
-    @Column(unique = true, length = 10)
+    // ===== CHANGED: removed unique = true (family members can share a phone number) =====
+    // Was: @Column(unique = true, length = 10)
+    @Column(length = 10)
+    // ===== END CHANGED =====
     private String phoneNumber;
 
     // New column name, so the old broken "profile_image" (oid) column is ignored
