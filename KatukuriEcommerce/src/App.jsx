@@ -1,18 +1,20 @@
-import { useState } from 'react'
-
 import './App.css'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import AdminDashboard from './pages/AdminDashboard'
 import { Home } from './pages/Home'
+import { Signup } from "./features/Authentication/Signup.jsx";
+import { Login } from "./features/Authentication/Login.jsx";
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
- <>
-
-{/* <Home /> */}
- <AdminDashboard />
- </>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<Login />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
