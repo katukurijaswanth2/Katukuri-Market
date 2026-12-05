@@ -1,6 +1,12 @@
+import axios from "axios";
 
+const BASE_URL = "http://localhost:8080";
 
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API = axios.create({
+  baseURL: `${BASE_URL}/api/users`,
+  timeout: 15000,
+});
+
 const USERS = `${BASE_URL}/api/users`;
 
 /** Pulls a readable message out of whatever the backend returned. */
@@ -22,26 +28,23 @@ function extractMessage(data, status) {
   return data.message || data.error || data.detail || `Request failed (status ${status}).`;
 }
 
-async function request(url, options) {
-  let res;
+/** Runs an axios call and converts any failure into an Error with a readable message and .status */
+async function request(call) {
   try {
-    res = await fetch(url, { method: "POST", ...options });
-  } catch {
-    const e = new Error("Cannot reach the server. Check your connection and try again.");
-    e.status = 0;
-    throw e;
-  }
-
-  const text = await res.text();
-  let data = text;
-  try { data = text ? JSON.parse(text) : null; } catch { /* plain-text reply */ }
-
-  if (!res.ok) {
-    const err = new Error(extractMessage(data, res.status));
-    err.status = res.status;
+    const res = await call();
+    // Empty body (e.g. 204) -> null, same as before
+    return res.data === "" ? null : res.data;
+  } catch (error) {
+    if (error.response) {
+      const err = new Error(extractMessage(error.response.data, error.response.status));
+      err.status = error.response.status;
+      throw err;
+    }
+    // No response: server unreachable, timeout, CORS, etc.
+    const err = new Error("Cannot reach the server. Check your connection and try again.");
+    err.status = 0;
     throw err;
   }
-  return data;
 }
 
 /** 1. POST /register  (multipart/form-data) -> emails an OTP */
@@ -53,28 +56,24 @@ export function registerUser({ firstName, lastName, email, password, phoneNumber
   fd.append("password", password);
   fd.append("phoneNumber", phoneNumber);
   if (profileImage) fd.append("profileImage", profileImage);
-  // No Content-Type header: the browser adds the multipart boundary itself.
-  return request(`${USERS}/register`, { body: fd });
+  // No Content-Type header: axios/the browser adds the multipart boundary itself.
+  return request(() => API.post("/register", fd));
 }
 
 /** 2. POST /verify-otp?email=&otp=  -> 201 + UserResponse */
 export function verifyOtp(email, otp) {
-  const qs = new URLSearchParams({ email, otp });
-  return request(`${USERS}/verify-otp?${qs}`);
+  return request(() => API.post("/verify-otp", null, { params: { email, otp } }));
 }
 
 /** 3. POST /resend-otp?email= */
 export function resendOtp(email) {
-  const qs = new URLSearchParams({ email });
-  return request(`${USERS}/resend-otp?${qs}`);
+  return request(() => API.post("/resend-otp", null, { params: { email } }));
 }
 
 /** 4. POST /login (JSON) -> UserResponse */
 export function loginUser({ email, password }) {
-  return request(`${USERS}/login`, {
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+  // axios sends JSON and sets Content-Type: application/json automatically
+  return request(() => API.post("/login", { email, password }));
 }
 
 /** Helper for <img src=...> */
