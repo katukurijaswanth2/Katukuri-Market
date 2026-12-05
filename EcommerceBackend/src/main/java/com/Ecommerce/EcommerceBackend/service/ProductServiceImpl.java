@@ -1,10 +1,13 @@
-
 package com.Ecommerce.EcommerceBackend.service;
 
+import com.Ecommerce.EcommerceBackend.DTO.CategoryResponse;
+import com.Ecommerce.EcommerceBackend.DTO.ProductRequest;
+import com.Ecommerce.EcommerceBackend.DTO.ProductResponse;
+import com.Ecommerce.EcommerceBackend.Entity.Category;
 import com.Ecommerce.EcommerceBackend.Entity.Product;
+import com.Ecommerce.EcommerceBackend.repository.CategoryRepository;
 import com.Ecommerce.EcommerceBackend.repository.ProductRepository;
 
-import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +22,17 @@ import java.util.Locale;
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
 
     private static final long MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 
-    public ProductServiceImpl(ProductRepository productRepository) {
+    public ProductServiceImpl(ProductRepository productRepository,
+                              CategoryRepository categoryRepository) {
         this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
     }
+
+    // ========== Helpers ==========
 
     // Validate and upload image
     private void uploadImage(Product product, MultipartFile image)
@@ -62,30 +70,44 @@ public class ProductServiceImpl implements ProductService {
         product.setImageData(image.getBytes());
     }
 
-    // Add product
-    @Override
-    @Transactional
-    public Product addProduct(Product product, MultipartFile image)
-            throws IOException {
+    // Basic request validation
+    private void validateRequest(ProductRequest request) {
 
-        uploadImage(product, image);
+        if (request.getProductName() == null ||
+                request.getProductName().trim().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Product name is required"
+            );
+        }
 
-        // New products should always be active
-        product.setIsDeleted(false);
-
-        return productRepository.save(product);
+        if (request.getPrice() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Product price is required"
+            );
+        }
     }
 
-    // Get all active products
-    @Override
-    public List<Product> getAllProducts() {
+    // Find category or throw 404
+    private Category findCategory(Long categoryId) {
 
-        return productRepository.findByIsDeletedFalse();
+        if (categoryId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Category ID is required"
+            );
+        }
+
+        return categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Category not found with ID: " + categoryId
+                ));
     }
 
-    // Get product by ID
-    @Override
-    public Product getProductById(Long productId) {
+    // Find active (not deleted) product entity
+    private Product findActiveProduct(Long productId) {
 
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -104,56 +126,150 @@ public class ProductServiceImpl implements ProductService {
         return product;
     }
 
-    // Update product
+    // Copy request values into the product entity
+    private void applyRequest(Product product, ProductRequest request,
+                              Category category) {
+
+        product.setProductName(request.getProductName().trim());
+        product.setDescription(request.getDescription());
+        product.setShortDescription(request.getShortDescription());
+        product.setBrand(request.getBrand());
+        product.setCategory(category);
+        product.setPrice(request.getPrice());
+        product.setInStock(request.getInStock());
+        product.setAvailable(request.getAvailable());
+        product.setColor(request.getColor());
+        product.setSize(request.getSize());
+        product.setWarranty(request.getWarranty());
+    }
+
+    // Entity -> response (with full category data)
+    private ProductResponse mapToResponse(Product product) {
+
+        return ProductResponse.builder()
+                .productId(product.getProductId())
+                .productName(product.getProductName())
+                .description(product.getDescription())
+                .shortDescription(product.getShortDescription())
+                .brand(product.getBrand())
+                .category(mapToCategoryResponse(product.getCategory()))
+                .price(product.getPrice())
+                .inStock(product.getInStock())
+                .available(product.getAvailable())
+                .color(product.getColor())
+                .size(product.getSize())
+                .warranty(product.getWarranty())
+                .averageRating(product.getAverageRating())
+                .totalReviews(product.getTotalReviews())
+                .imageName(product.getImageName())
+                .imageType(product.getImageType())
+                .imageSize(product.getImageSize())
+                .createdAt(product.getCreatedAt())
+                .updatedAt(product.getUpdatedAt())
+                .build();
+    }
+    private CategoryResponse mapToCategoryResponse(Category category) {
+
+        if (category == null) {
+            return null;
+        }
+
+        return CategoryResponse.builder()
+                .categoryId(category.getCategoryId())
+                .categoryName(category.getCategoryName())
+                .imageName(category.getImageName())
+                .imageType(category.getImageType())
+                .imageSize(category.getImageSize())
+                .build();
+    }
+    // ========== Add product ==========
     @Override
     @Transactional
-    public Product updateProduct(
+    public ProductResponse addProduct(ProductRequest request, MultipartFile image)
+            throws IOException {
+
+        validateRequest(request);
+        Category category = findCategory(request.getCategoryId());
+
+        Product product = new Product();
+        applyRequest(product, request, category);
+        uploadImage(product, image);
+
+        // New products should always be active
+        product.setIsDeleted(false);
+
+        return mapToResponse(productRepository.save(product));
+    }
+
+    // ========== Get all active products ==========
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductResponse> getAllProducts() {
+
+        return productRepository.findByIsDeletedFalse()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    // ========== Get product by ID ==========
+    @Override
+    @Transactional(readOnly = true)
+    public ProductResponse getProductById(Long productId) {
+
+        return mapToResponse(findActiveProduct(productId));
+    }
+
+    // ========== Update product ==========
+    @Override
+    @Transactional
+    public ProductResponse updateProduct(
             Long productId,
-            Product product,
+            ProductRequest request,
             MultipartFile image) throws IOException {
 
-        Product existingProduct = getProductById(productId);
+        Product existingProduct = findActiveProduct(productId);
 
-        BeanUtils.copyProperties(
-                product,
-                existingProduct,
-                "productId",
-                "imageData",
-                "imageName",
-                "imageType",
-                "imageSize",
-                "createdAt",
-                "updatedAt",
-                "isDeleted"
-        );
+        validateRequest(request);
+
+        // If categoryId is sent, change the category; otherwise keep the current one
+        Category category = (request.getCategoryId() != null)
+                ? findCategory(request.getCategoryId())
+                : existingProduct.getCategory();
+
+        applyRequest(existingProduct, request, category);
 
         if (image != null && !image.isEmpty()) {
             uploadImage(existingProduct, image);
         }
 
-        return productRepository.save(existingProduct);
+        return mapToResponse(productRepository.save(existingProduct));
     }
 
-    // Soft delete - Move product to recycle bin
+    // ========== Soft delete - Move product to recycle bin ==========
     @Override
     @Transactional
     public void deleteProduct(Long productId) {
 
-        Product product = getProductById(productId);
+        Product product = findActiveProduct(productId);
 
         product.setIsDeleted(true);
 
         productRepository.save(product);
     }
 
-    // Get all deleted products
+    // ========== Get all deleted products ==========
     @Override
-    public List<Product> getDeletedProducts() {
+    @Transactional(readOnly = true)
+    public List<ProductResponse> getDeletedProducts() {
 
-        return productRepository.findByIsDeletedTrue();
+        return productRepository.findByIsDeletedTrue()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
     }
 
-    // Restore product from recycle bin
+    // ========== Restore product from recycle bin ==========
     @Override
     @Transactional
     public void restoreProduct(Long productId) {
@@ -176,7 +292,7 @@ public class ProductServiceImpl implements ProductService {
         productRepository.save(product);
     }
 
-    // Permanently delete product
+    // ========== Permanently delete product ==========
     @Override
     @Transactional
     public void permanentlyDeleteProduct(Long productId) {
@@ -197,11 +313,12 @@ public class ProductServiceImpl implements ProductService {
         productRepository.delete(product);
     }
 
-    // Get product image
+    // ========== Get product image ==========
     @Override
+    @Transactional(readOnly = true)
     public byte[] getProductImage(Long productId) {
 
-        Product product = getProductById(productId);
+        Product product = findActiveProduct(productId);
 
         if (product.getImageData() == null ||
                 product.getImageData().length == 0) {

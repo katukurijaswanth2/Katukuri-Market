@@ -1,7 +1,7 @@
-
 package com.Ecommerce.EcommerceBackend.controller;
 
-import com.Ecommerce.EcommerceBackend.Entity.Product;
+import com.Ecommerce.EcommerceBackend.DTO.ProductRequest;
+import com.Ecommerce.EcommerceBackend.DTO.ProductResponse;
 import com.Ecommerce.EcommerceBackend.service.ProductService;
 
 import org.springframework.http.HttpStatus;
@@ -26,13 +26,13 @@ public class ProductController {
 
     // Add product
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Product> addProduct(
-            @ModelAttribute Product product,
+    public ResponseEntity<ProductResponse> addProduct(
+            @ModelAttribute ProductRequest request,
             @RequestParam("image") MultipartFile image)
             throws IOException {
 
-        Product savedProduct =
-                productService.addProduct(product, image);
+        ProductResponse savedProduct =
+                productService.addProduct(request, image);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(savedProduct);
@@ -40,7 +40,7 @@ public class ProductController {
 
     // Get all active products
     @GetMapping
-    public ResponseEntity<List<Product>> getAllProducts() {
+    public ResponseEntity<List<ProductResponse>> getAllProducts() {
 
         return ResponseEntity.ok(
                 productService.getAllProducts()
@@ -49,7 +49,7 @@ public class ProductController {
 
     // Get product by ID
     @GetMapping("/{productId}")
-    public ResponseEntity<Product> getProductById(
+    public ResponseEntity<ProductResponse> getProductById(
             @PathVariable Long productId) {
 
         return ResponseEntity.ok(
@@ -62,15 +62,15 @@ public class ProductController {
             value = "/{productId}",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    public ResponseEntity<Product> updateProduct(
+    public ResponseEntity<ProductResponse> updateProduct(
             @PathVariable Long productId,
-            @ModelAttribute Product product,
+            @ModelAttribute ProductRequest request,
             @RequestParam(value = "image", required = false)
             MultipartFile image) throws IOException {
 
-        Product updatedProduct =
+        ProductResponse updatedProduct =
                 productService.updateProduct(
-                        productId, product, image
+                        productId, request, image
                 );
 
         return ResponseEntity.ok(updatedProduct);
@@ -90,7 +90,7 @@ public class ProductController {
 
     // Get all deleted products (Recycle Bin)
     @GetMapping("/recycle-bin")
-    public ResponseEntity<List<Product>> getDeletedProducts() {
+    public ResponseEntity<List<ProductResponse>> getDeletedProducts() {
 
         return ResponseEntity.ok(
                 productService.getDeletedProducts()
@@ -126,7 +126,7 @@ public class ProductController {
     public ResponseEntity<byte[]> getProductImage(
             @PathVariable Long productId) {
 
-        Product product =
+        ProductResponse product =
                 productService.getProductById(productId);
 
         byte[] image =
