@@ -1,0 +1,248 @@
+/* ================= Product form (redesign) ================= */
+
+.pf-card {
+  max-width: 800px;
+  margin: 0 auto;
+  background: var(--white);
+  border-radius: 24px;
+  box-shadow: 0 10px 40px rgba(11, 18, 32, 0.06);
+  overflow: visible;
+}
+
+/* ---------- header ---------- */
+.pf-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 40px 24px;
+  border-bottom: 1px solid #c9ccd3;
+}
+.pf-header-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: #5b6372;
+  flex-shrink: 0;
+}
+.pf-header-text { flex: 1; min-width: 0; }
+.pf-header-text h2 { font-size: 20px; font-weight: 600; color: #3b4352; margin-bottom: 4px; }
+.pf-header-text p { font-size: 13px; color: var(--muted); }
+
+.pf-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 14px;
+}
+.pf-close:hover:not(:disabled) { background: #ececf0; }
+
+/* ---------- body / grid ---------- */
+.pf-body { padding: 28px 40px 36px; }
+
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 18px;
+}
+.pf-full { grid-column: span 2; }
+
+.pf-field { display: flex; flex-direction: column; gap: 10px; }
+.pf-field > label {
+  font-size: 17px;
+  font-weight: 600;
+  color: #3b4352;
+}
+
+.pf-input,
+.pf-textarea {
+  width: 100%;
+  height: 56px;
+  padding: 0 24px;
+  border: 1.5px solid #c9ccd3;
+  border-radius: 14px;
+  background: var(--white);
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.pf-input::placeholder,
+.pf-textarea::placeholder { color: #7b8392; }
+.pf-input:focus,
+.pf-textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(47, 128, 237, 0.1);
+}
+
+/* ---------- category combobox ---------- */
+.pf-combo { position: relative; }
+.pf-combo-icon {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: #5b6372;
+  pointer-events: none;
+}
+.pf-combo-input { padding-left: 48px; }
+
+.pf-combo-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(11, 18, 32, 0.14);
+  padding: 6px;
+}
+.pf-combo-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #3b4352;
+  cursor: pointer;
+}
+.pf-combo-option:hover { background: var(--surface); }
+.pf-combo-option.active { background: #e6f0ff; color: var(--blue); font-weight: 600; }
+.pf-combo-option i { font-size: 12px; }
+
+.pf-combo-note { padding: 14px; font-size: 13px; color: var(--muted); text-align: center; }
+.pf-combo-note.error { color: #d23a4b; }
+.pf-combo-note button { color: var(--blue); font-weight: 600; text-decoration: underline; }
+
+/* ---------- checkboxes ---------- */
+.pf-checks {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.pf-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #3b4352;
+  cursor: pointer;
+}
+.pf-check input { width: 18px; height: 18px; accent-color: var(--ink); }
+
+/* ---------- sections (upload / description) ---------- */
+.pf-section { margin-top: 30px; }
+.pf-section h3 { font-size: 19px; font-weight: 500; color: #3b4352; margin-bottom: 4px; }
+.pf-hint { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+
+/* ---------- dropzone ---------- */
+.pf-dropzone {
+  position: relative;
+  min-height: 240px;
+  padding: 28px 20px;
+  border: 1.5px dashed #9fb0b5;
+  border-radius: 22px;
+  background: #fafbfc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+  overflow: hidden;
+}
+.pf-dropzone.dragging { background: #eef5ff; border-color: var(--blue); }
+.pf-dropzone h4 { font-size: 18px; font-weight: 600; color: #3b4352; line-height: 1.3; }
+.pf-dropzone span { font-size: 14px; color: #8b93a1; margin-bottom: 8px; }
+
+.pf-dropzone.has-preview { padding-top: 120px; }
+.pf-dropzone-img {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  padding: 6px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.pf-dropzone.has-preview h4 { font-size: 15px; }
+
+/* ---------- textarea ---------- */
+.pf-textarea {
+  height: auto;
+  min-height: 156px;
+  padding: 16px 18px;
+  background: #fafbfc;
+  border-color: #9fb0b5;
+  border-radius: 12px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+/* ---------- error ---------- */
+.pf-error {
+  margin-top: 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--red-bg);
+  color: #a3263a;
+  font-size: 13px;
+}
+
+/* ---------- footer / buttons ---------- */
+.pf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 30px;
+}
+.pf-footer-right { display: flex; gap: 12px; }
+
+.pf-pill-btn {
+  padding: 9px 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pf-pill-btn:hover:not(:disabled) { background: var(--surface); }
+.pf-pill-btn.dark { background: #1b2430; border-color: #1b2430; color: #fff; padding: 10px 24px; }
+.pf-pill-btn.dark:hover:not(:disabled) { background: #2a3547; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 720px) {
+  .pf-header { padding: 20px 20px 18px; }
+  .pf-body { padding: 22px 20px 28px; }
+  .pf-grid { grid-template-columns: 1fr; }
+  .pf-full { grid-column: span 1; }
+  .pf-field > label { font-size: 15px; }
+}
+
+@media (max-width: 480px) {
+  .pf-footer { flex-direction: column-reverse; align-items: stretch; }
+  .pf-footer-right { flex-direction: column-reverse; }
+  .pf-pill-btn { width: 100%; padding: 12px; }
+}

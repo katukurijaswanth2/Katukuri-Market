@@ -37,7 +37,7 @@ export const  Login=()=> {
     try {
       // Your API returns the user object (no token). Keep it for the session.
       const user = await loginUser({ email: form.email.trim().toLowerCase(), password: form.password });
-      const store = form.remember ? localStorage : sessionStorage;
+      const store = form.remember ? localStorage : localStorage;
       store.setItem("user", JSON.stringify(user));
       navigate("/");
     } catch (err) {

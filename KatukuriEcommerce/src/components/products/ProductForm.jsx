@@ -1,6 +1,7 @@
-
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getProductImageUrl } from "../../services/productService";
+import { getAllCategories } from "../../services/categoryService"; // adjust path if needed
+import "./ProductForm.css";
 
 const initialForm = {
   productName: "",
@@ -15,20 +16,59 @@ const initialForm = {
   warranty: "",
 };
 
-function ProductForm({
-  product,
-  onSave,
-  onCancel,
-  loading,
-}) {
+function ProductForm({ product, onSave, onCancel, loading }) {
   const [form, setForm] = useState(initialForm);
+  const [categoryId, setCategoryId] = useState("");
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState("");
+  const [dragging, setDragging] = useState(false);
+
+  // category picker state
+  const [categories, setCategories] = useState([]);
+  const [catLoading, setCatLoading] = useState(true);
+  const [catError, setCatError] = useState("");
+  const [catQuery, setCatQuery] = useState("");
+  const [catOpen, setCatOpen] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const fileRef = useRef(null);
+  const catRef = useRef(null);
+
+  /* ---------- load categories ---------- */
+  const loadCategories = useCallback(async () => {
+    try {
+      setCatLoading(true);
+      setCatError("");
+      const data = await getAllCategories();
+      setCategories(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setCatError("Could not load categories.");
+    } finally {
+      setCatLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
+
+  /* ---------- close dropdown on outside click ---------- */
+  useEffect(() => {
+    const handler = (e) => {
+      if (catRef.current && !catRef.current.contains(e.target)) {
+        setCatOpen(false);
+        setCatQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  /* ---------- fill form (edit) / reset (add) ---------- */
+  const populate = useCallback(() => {
     if (product) {
       setForm({
-        productName: product.productName || "",
+        productName: product.productName || product.name || "",
         description: product.description || "",
         shortDescription: product.shortDescription || "",
         brand: product.brand || "",
@@ -40,93 +80,208 @@ function ProductForm({
         warranty: product.warranty || "",
       });
 
-      const id = product.productId ?? product.id;
-
-      setPreview(
-        id ? getProductImageUrl(id) : ""
+      setCategoryId(
+        product.category?.categoryId ??
+          product.category?.id ??
+          product.categoryId ??
+          ""
       );
+
+      const id = product.productId ?? product.id;
+      setPreview(id ? getProductImageUrl(id) : "");
     } else {
       setForm(initialForm);
+      setCategoryId("");
       setPreview("");
     }
-
     setImage(null);
+    setFormError("");
+    setCatQuery("");
   }, [product]);
 
+  useEffect(() => {
+    populate();
+  }, [populate]);
+
+  /* ---------- handlers ---------- */
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-
-    setForm((previous) => ({
-      ...previous,
+    setForm((prev) => ({
+      ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-
+  const pickFile = (file) => {
     if (!file) return;
-
+    if (!file.type.startsWith("image/")) {
+      setFormError("Please choose an image file.");
+      return;
+    }
+    setFormError("");
     setImage(file);
     setPreview(URL.createObjectURL(file));
+  };
+
+  const handleImageChange = (e) => pickFile(e.target.files?.[0]);
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragging(false);
+    pickFile(e.dataTransfer.files?.[0]);
+  };
+
+  const getCatId = (c) => c.categoryId ?? c.id;
+
+  const selectedCategory = categories.find(
+    (c) => String(getCatId(c)) === String(categoryId)
+  );
+
+  const filteredCategories = categories.filter((c) =>
+    (c.categoryName || "").toLowerCase().includes(catQuery.trim().toLowerCase())
+  );
+
+  const chooseCategory = (c) => {
+    setCategoryId(getCatId(c));
+    setCatOpen(false);
+    setCatQuery("");
+    setFormError("");
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    const formData = new FormData();
+    if (!categoryId) {
+      setFormError("Please select a product category.");
+      return;
+    }
 
+    const formData = new FormData();
     Object.entries(form).forEach(([key, value]) => {
       formData.append(key, String(value));
     });
+    formData.append("categoryId", String(categoryId));
 
-    if (image) {
-      formData.append("image", image);
-    }
+    if (image) formData.append("image", image);
 
     onSave(formData);
   };
 
+  const productId = product?.productId ?? product?.id;
+
+  /* ---------- UI ---------- */
   return (
-    <div className="form-wrapper">
-      <div className="form-heading">
-        <div>
-          <h2>{product ? "Edit Product" : "Add Product"}</h2>
+    <div className="pf-card">
+      <div className="pf-header">
+        <div className="pf-header-icon">
+          <i className="fa-solid fa-box-archive" />
+        </div>
+        <div className="pf-header-text">
+          <h2>{product ? "Edit Product" : "Add New Product"}</h2>
           <p>
             {product
-              ? `Editing Product ID: ${product.productId ?? product.id}`
-              : "Enter the product information below"}
+              ? `Editing Product ID: ${productId}`
+              : "Add a new product to showcase on your profile"}
           </p>
         </div>
-
         <button
           type="button"
-          className="icon-btn"
+          className="pf-close"
           onClick={onCancel}
           disabled={loading}
+          aria-label="Close"
         >
           ✕
         </button>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="form-grid">
-
-          <div className="form-group">
-            <label>Product Name *</label>
+      <form onSubmit={handleSubmit} className="pf-body">
+        <div className="pf-grid">
+          {/* Product name */}
+          <div className="pf-field">
+            <label htmlFor="productName">Product Name</label>
             <input
+              id="productName"
+              className="pf-input"
               type="text"
               name="productName"
               value={form.productName}
               onChange={handleChange}
-              placeholder="Samsung Galaxy S25"
+              placeholder="Fill your product name"
               required
             />
           </div>
 
-          <div className="form-group">
-            <label>Brand *</label>
+          {/* Category (searchable) */}
+          <div className="pf-field" ref={catRef}>
+            <label htmlFor="category">Product Category</label>
+            <div className={`pf-combo ${catOpen ? "open" : ""}`}>
+              <i className="fa-solid fa-magnifying-glass pf-combo-icon" />
+              <input
+                id="category"
+                className="pf-input pf-combo-input"
+                type="text"
+                autoComplete="off"
+                placeholder={
+                  catLoading ? "Loading categories..." : "Search product Category"
+                }
+                value={catOpen ? catQuery : selectedCategory?.categoryName || ""}
+                onFocus={() => setCatOpen(true)}
+                onChange={(e) => {
+                  setCatQuery(e.target.value);
+                  setCatOpen(true);
+                }}
+              />
+
+              {catOpen && (
+                <ul className="pf-combo-list" role="listbox">
+                  {catLoading && <li className="pf-combo-note">Loading...</li>}
+
+                  {!catLoading && catError && (
+                    <li className="pf-combo-note error">
+                      {catError}{" "}
+                      <button type="button" onClick={loadCategories}>
+                        Retry
+                      </button>
+                    </li>
+                  )}
+
+                  {!catLoading && !catError && filteredCategories.length === 0 && (
+                    <li className="pf-combo-note">No categories found</li>
+                  )}
+
+                  {!catLoading &&
+                    !catError &&
+                    filteredCategories.map((c) => {
+                      const id = getCatId(c);
+                      const active = String(id) === String(categoryId);
+                      return (
+                        <li
+                          key={id}
+                          role="option"
+                          aria-selected={active}
+                          className={`pf-combo-option ${active ? "active" : ""}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            chooseCategory(c);
+                          }}
+                        >
+                          <span>{c.categoryName}</span>
+                          {active && <i className="fa-solid fa-check" />}
+                        </li>
+                      );
+                    })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {/* Brand */}
+          <div className="pf-field">
+            <label htmlFor="brand">Brand</label>
             <input
+              id="brand"
+              className="pf-input"
               type="text"
               name="brand"
               value={form.brand}
@@ -136,9 +291,12 @@ function ProductForm({
             />
           </div>
 
-          <div className="form-group">
-            <label>Price *</label>
+          {/* Price */}
+          <div className="pf-field">
+            <label htmlFor="price">Pricing</label>
             <input
+              id="price"
+              className="pf-input"
               type="number"
               name="price"
               value={form.price}
@@ -150,9 +308,12 @@ function ProductForm({
             />
           </div>
 
-          <div className="form-group">
-            <label>Color</label>
+          {/* Color */}
+          <div className="pf-field">
+            <label htmlFor="color">Color</label>
             <input
+              id="color"
+              className="pf-input"
               type="text"
               name="color"
               value={form.color}
@@ -161,9 +322,12 @@ function ProductForm({
             />
           </div>
 
-          <div className="form-group">
-            <label>Size / Storage</label>
+          {/* Size */}
+          <div className="pf-field">
+            <label htmlFor="size">Size / Storage</label>
             <input
+              id="size"
+              className="pf-input"
               type="text"
               name="size"
               value={form.size}
@@ -172,9 +336,12 @@ function ProductForm({
             />
           </div>
 
-          <div className="form-group">
-            <label>Warranty</label>
+          {/* Warranty */}
+          <div className="pf-field">
+            <label htmlFor="warranty">Warranty</label>
             <input
+              id="warranty"
+              className="pf-input"
               type="text"
               name="warranty"
               value={form.warranty}
@@ -183,9 +350,37 @@ function ProductForm({
             />
           </div>
 
-          <div className="form-group full-width">
-            <label>Short Description</label>
+          {/* Availability */}
+          <div className="pf-field">
+            <label>Availability</label>
+            <div className="pf-checks">
+              <label className="pf-check">
+                <input
+                  type="checkbox"
+                  name="inStock"
+                  checked={form.inStock}
+                  onChange={handleChange}
+                />
+                <span>In Stock</span>
+              </label>
+              <label className="pf-check">
+                <input
+                  type="checkbox"
+                  name="available"
+                  checked={form.available}
+                  onChange={handleChange}
+                />
+                <span>Available</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Short description */}
+          <div className="pf-field pf-full">
+            <label htmlFor="shortDescription">Short Description</label>
             <input
+              id="shortDescription"
+              className="pf-input"
               type="text"
               name="shortDescription"
               value={form.shortDescription}
@@ -193,90 +388,98 @@ function ProductForm({
               placeholder="Enter a short description"
             />
           </div>
-
-          <div className="form-group full-width">
-            <label>Product Description *</label>
-            <textarea
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              placeholder="Enter complete product description"
-              rows="4"
-              required
-            />
-          </div>
-
-          <div className="form-group full-width">
-            <label>Product Image {!product && "*"}</label>
-
-            <input
-              type="file"
-              accept="image/*"
-              required={!product}
-              onChange={handleImageChange}
-            />
-
-            {preview && (
-              <div className="image-preview">
-                <img
-                  src={preview}
-                  alt="Product preview"
-                />
-              </div>
-            )}
-
-            {product && (
-              <small>
-                Leave empty to keep the existing image.
-              </small>
-            )}
-          </div>
-
-          <div className="form-group checkbox-group">
-            <label>
-              <input
-                type="checkbox"
-                name="inStock"
-                checked={form.inStock}
-                onChange={handleChange}
-              />
-              In Stock
-            </label>
-
-            <label>
-              <input
-                type="checkbox"
-                name="available"
-                checked={form.available}
-                onChange={handleChange}
-              />
-              Available
-            </label>
-          </div>
-
         </div>
 
-        <div className="form-footer">
+        {/* Upload image */}
+        <div className="pf-section">
+          <h3>Upload Image</h3>
+          <p className="pf-hint">
+            {product
+              ? "Drop a new image to replace the existing one, or leave empty to keep it."
+              : "Drag and drop your product image here"}
+          </p>
+
+          <div
+            className={`pf-dropzone ${dragging ? "dragging" : ""} ${
+              preview ? "has-preview" : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+          >
+            {preview && (
+              <img className="pf-dropzone-img" src={preview} alt="Product preview" />
+            )}
+
+            <h4>
+              Choose file or Drag and drop
+              <br />
+              image here
+            </h4>
+            <span>jpg, jpeg, png, webp</span>
+
+            <button
+              type="button"
+              className="pf-pill-btn"
+              onClick={() => fileRef.current?.click()}
+            >
+              Browse file
+            </button>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              required={!product && !image}
+              onChange={handleImageChange}
+              hidden
+            />
+          </div>
+        </div>
+
+        {/* Description */}
+        <div className="pf-section">
+          <h3>Description</h3>
+          <p className="pf-hint">Describe your product thoroughly</p>
+          <textarea
+            className="pf-textarea"
+            name="description"
+            value={form.description}
+            onChange={handleChange}
+            placeholder="Describe your product here thoroughly"
+            rows="6"
+            required
+          />
+        </div>
+
+        {formError && <div className="pf-error">{formError}</div>}
+
+        <div className="pf-footer">
           <button
             type="button"
-            className="secondary-btn"
-            onClick={onCancel}
+            className="pf-pill-btn"
+            onClick={populate}
             disabled={loading}
           >
-            Cancel
+            Reset Data
           </button>
 
-          <button
-            type="submit"
-            className="primary-btn"
-            disabled={loading}
-          >
-            {loading
-              ? "Saving..."
-              : product
-                ? "Update Product"
-                : "Save Product"}
-          </button>
+          <div className="pf-footer-right">
+            <button
+              type="button"
+              className="pf-pill-btn"
+              onClick={onCancel}
+              disabled={loading}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="pf-pill-btn dark" disabled={loading}>
+              {loading ? "Saving..." : product ? "Update now" : "Add now"}
+            </button>
+          </div>
         </div>
       </form>
     </div>
