@@ -1,10 +1,10 @@
 package com.Ecommerce.EcommerceBackend.controller;
 
-import com.Ecommerce.EcommerceBackend.DTO.LoginRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Request.LoginRequest;
 // ===== NEW IMPORT =====
 import com.Ecommerce.EcommerceBackend.DTO.PendingRegistration;
 // ===== END NEW IMPORT =====
-import com.Ecommerce.EcommerceBackend.DTO.UserResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Response.UserResponse;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
 import com.Ecommerce.EcommerceBackend.service.OtpService;

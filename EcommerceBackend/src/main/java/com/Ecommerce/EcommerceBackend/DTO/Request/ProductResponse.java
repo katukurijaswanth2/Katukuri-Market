@@ -1,5 +1,6 @@
-package com.Ecommerce.EcommerceBackend.DTO;
+package com.Ecommerce.EcommerceBackend.DTO.Request;
 
+import com.Ecommerce.EcommerceBackend.DTO.Response.CategoryResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

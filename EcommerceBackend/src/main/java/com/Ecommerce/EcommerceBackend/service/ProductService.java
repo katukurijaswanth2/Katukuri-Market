@@ -1,7 +1,7 @@
 package com.Ecommerce.EcommerceBackend.service;
 
-import com.Ecommerce.EcommerceBackend.DTO.ProductRequest;
-import com.Ecommerce.EcommerceBackend.DTO.ProductResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;

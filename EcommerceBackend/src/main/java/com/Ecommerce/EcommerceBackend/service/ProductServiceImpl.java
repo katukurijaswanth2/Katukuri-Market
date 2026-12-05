@@ -1,8 +1,8 @@
 package com.Ecommerce.EcommerceBackend.service;
 
-import com.Ecommerce.EcommerceBackend.DTO.CategoryResponse;
-import com.Ecommerce.EcommerceBackend.DTO.ProductRequest;
-import com.Ecommerce.EcommerceBackend.DTO.ProductResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Response.CategoryResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductResponse;
 import com.Ecommerce.EcommerceBackend.Entity.Category;
 import com.Ecommerce.EcommerceBackend.Entity.Product;
 import com.Ecommerce.EcommerceBackend.repository.CategoryRepository;

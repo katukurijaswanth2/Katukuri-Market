@@ -1,7 +1,7 @@
 package com.Ecommerce.EcommerceBackend.exception;
 
-import com.Ecommerce.EcommerceBackend.DTO.ApiErrorResponse;
-import com.Ecommerce.EcommerceBackend.DTO.ApiErrorResponse.FieldErrorDetail;
+import com.Ecommerce.EcommerceBackend.DTO.Response.ApiErrorResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Response.ApiErrorResponse.FieldErrorDetail;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;

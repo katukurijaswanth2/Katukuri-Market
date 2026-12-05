@@ -1,6 +1,9 @@
 package com.Ecommerce.EcommerceBackend.service;
 
 import com.Ecommerce.EcommerceBackend.DTO.*;
+import com.Ecommerce.EcommerceBackend.DTO.Request.LoginRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Request.RegisterRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Response.UserResponse;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
 

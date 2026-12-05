@@ -1,7 +1,7 @@
 package com.Ecommerce.EcommerceBackend.controller;
 
-import com.Ecommerce.EcommerceBackend.DTO.ProductRequest;
-import com.Ecommerce.EcommerceBackend.DTO.ProductResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductRequest;
+import com.Ecommerce.EcommerceBackend.DTO.Request.ProductResponse;
 import com.Ecommerce.EcommerceBackend.service.ProductService;
 
 import org.springframework.http.HttpStatus;

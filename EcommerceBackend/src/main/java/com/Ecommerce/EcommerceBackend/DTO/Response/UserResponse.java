@@ -1,4 +1,4 @@
-package com.Ecommerce.EcommerceBackend.DTO;
+package com.Ecommerce.EcommerceBackend.DTO.Response;
 
 import lombok.*;
 
