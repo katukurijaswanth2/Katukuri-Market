@@ -170,11 +170,19 @@ export function resendOtp(email) {
  * so existing code that used the returned user keeps working.
  * Errors: 401 "Invalid email or password", 403 "Email not verified".
  */
+// export async function loginUser({ email, password }) {
+//   const data = await request(() =>
+//     API.post("/login", { email: email.trim().toLowerCase(), password })
+//   );
+//   saveSession(data);
+//   return data.user;
+// }
 export async function loginUser({ email, password }) {
   const data = await request(() =>
     API.post("/login", { email: email.trim().toLowerCase(), password })
   );
   saveSession(data);
+  window.dispatchEvent(new Event("auth:login"));   // 
   return data.user;
 }
 
