@@ -16,6 +16,8 @@ const initialForm = {
   warranty: "",
 };
 
+const MAX_IMAGE_MB = 10; // keep in sync with spring.servlet.multipart.max-file-size
+
 function ProductForm({ product, onSave, onCancel, loading }) {
   const [form, setForm] = useState(initialForm);
   const [categoryId, setCategoryId] = useState("");
@@ -64,6 +66,15 @@ function ProductForm({ product, onSave, onCancel, loading }) {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  /* ---------- free blob preview URLs ---------- */
+  useEffect(() => {
+    return () => {
+      if (preview && preview.startsWith("blob:")) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
+
   /* ---------- fill form (edit) / reset (add) ---------- */
   const populate = useCallback(() => {
     if (product) {
@@ -88,13 +99,15 @@ function ProductForm({ product, onSave, onCancel, loading }) {
       );
 
       const id = product.productId ?? product.id;
-      setPreview(id ? getProductImageUrl(id) : "");
+      // cache-buster so the browser doesn't show the old image after an update
+      setPreview(id ? `${getProductImageUrl(id)}?t=${Date.now()}` : "");
     } else {
       setForm(initialForm);
       setCategoryId("");
       setPreview("");
     }
     setImage(null);
+    if (fileRef.current) fileRef.current.value = "";
     setFormError("");
     setCatQuery("");
   }, [product]);
@@ -115,7 +128,11 @@ function ProductForm({ product, onSave, onCancel, loading }) {
   const pickFile = (file) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setFormError("Please choose an image file.");
+      setFormError("Please choose an image file (jpg, jpeg, png, webp).");
+      return;
+    }
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+      setFormError(`Image is too large. Maximum size is ${MAX_IMAGE_MB}MB.`);
       return;
     }
     setFormError("");
@@ -123,7 +140,11 @@ function ProductForm({ product, onSave, onCancel, loading }) {
     setPreview(URL.createObjectURL(file));
   };
 
-  const handleImageChange = (e) => pickFile(e.target.files?.[0]);
+  const handleImageChange = (e) => {
+    pickFile(e.target.files?.[0]);
+    // allow picking the same file again
+    e.target.value = "";
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -156,12 +177,20 @@ function ProductForm({ product, onSave, onCancel, loading }) {
       return;
     }
 
+    // validated here instead of `required` on the hidden file input,
+    // because browsers can't focus a hidden required input and block submit silently
+    if (!product && !image) {
+      setFormError("Please upload a product image.");
+      return;
+    }
+
     const formData = new FormData();
     Object.entries(form).forEach(([key, value]) => {
       formData.append(key, String(value));
     });
     formData.append("categoryId", String(categoryId));
 
+    // part name must match the backend: @RequestPart("image")
     if (image) formData.append("image", image);
 
     onSave(formData);
@@ -411,7 +440,12 @@ function ProductForm({ product, onSave, onCancel, loading }) {
             onDrop={handleDrop}
           >
             {preview && (
-              <img className="pf-dropzone-img" src={preview} alt="Product preview" />
+              <img
+                className="pf-dropzone-img"
+                src={preview}
+                alt="Product preview"
+                onError={() => setPreview("")} // product has no image yet / 404
+              />
             )}
 
             <h4>
@@ -429,11 +463,11 @@ function ProductForm({ product, onSave, onCancel, loading }) {
               Browse file
             </button>
 
+            {/* no `required` here: hidden required inputs block submit silently */}
             <input
               ref={fileRef}
               type="file"
               accept="image/*"
-              required={!product && !image}
               onChange={handleImageChange}
               hidden
             />
