@@ -22,6 +22,8 @@ target/
 **/src/main/resources/apis/resource.txt
 # Ignore sensitive resource file
 /EcommerceBackend/src/main/resources/apis/resource.txt
+# Local secrets (any folder)
+**/application-local.properties
 
 # Ignore Maven build output
 /EcommerceBackend/target/

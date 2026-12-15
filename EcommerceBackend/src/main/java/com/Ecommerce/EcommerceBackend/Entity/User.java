@@ -46,13 +46,9 @@ public class User {
             regexp = "^[0-9]{10}$",
             message = "Enter a valid 10-digit phone number"
     )
-    // ===== CHANGED: removed unique = true (family members can share a phone number) =====
-    // Was: @Column(unique = true, length = 10)
     @Column(length = 10)
-    // ===== END CHANGED =====
     private String phoneNumber;
 
-    // New column name, so the old broken "profile_image" (oid) column is ignored
     @JsonIgnore
     @Column(name = "profile_image_data", columnDefinition = "BYTEA")
     private byte[] profileImage;
@@ -63,6 +59,14 @@ public class User {
     @Column(nullable = false)
     @Builder.Default
     private Boolean emailVerified = false;
+
+    // ===== NEW: every new user is a USER. Admins are promoted manually in the DB =====
+    // columnDefinition gives existing rows the value 'USER' when Hibernate adds the column
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'USER'")
+    @Builder.Default
+    private Role role = Role.USER;
+    // ===== END NEW =====
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

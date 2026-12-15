@@ -1,7 +1,5 @@
 package com.Ecommerce.EcommerceBackend.service;
 
-
-
 import com.Ecommerce.EcommerceBackend.DTO.Request.PlaceOrderRequest;
 import com.Ecommerce.EcommerceBackend.DTO.Response.OrderItemResponse;
 import com.Ecommerce.EcommerceBackend.DTO.Response.OrderResponse;
@@ -30,6 +28,10 @@ public class OrderService {
     // Convert the user's cart into an order, then clear the cart
     @Transactional
     public OrderResponse placeOrder(PlaceOrderRequest request) {
+        if (request.getShippingAddress() == null || request.getShippingAddress().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shipping address is required");
+        }
+
         Cart cart = cartRepository.findByUser_UserId(request.getUserId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Cart not found for user"));
@@ -104,6 +106,10 @@ public class OrderService {
     // Admin updates the status
     @Transactional
     public OrderResponse updateStatus(Long orderId, OrderStatus newStatus) {
+        if (newStatus == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status is required");
+        }
+
         Order order = getOrderOrThrow(orderId);
 
         if (order.getStatus() == OrderStatus.CANCELLED

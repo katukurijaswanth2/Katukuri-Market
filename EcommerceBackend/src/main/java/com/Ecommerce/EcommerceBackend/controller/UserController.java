@@ -4,9 +4,11 @@ import com.Ecommerce.EcommerceBackend.DTO.Request.LoginRequest;
 // ===== NEW IMPORT =====
 import com.Ecommerce.EcommerceBackend.DTO.PendingRegistration;
 // ===== END NEW IMPORT =====
+import com.Ecommerce.EcommerceBackend.DTO.Response.LoginResponse;
 import com.Ecommerce.EcommerceBackend.DTO.Response.UserResponse;
 import com.Ecommerce.EcommerceBackend.Entity.User;
 import com.Ecommerce.EcommerceBackend.repository.UserRepository;
+import com.Ecommerce.EcommerceBackend.service.AuthService;
 import com.Ecommerce.EcommerceBackend.service.OtpService;
 // ===== NEW IMPORT =====
 import com.Ecommerce.EcommerceBackend.service.PendingRegistrationService;
@@ -26,6 +28,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 // ===== NEW IMPORT =====
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 // ===== END NEW IMPORT =====
 import org.springframework.validation.annotation.Validated;
@@ -50,6 +53,7 @@ public class UserController {
     private final UserService userService;
     private final UserRepository userRepository;
     private final OtpService otpService;
+    private final AuthService authService;
     // ===== NEW FIELDS =====
     private final PendingRegistrationService pendingService;
     private final PasswordEncoder passwordEncoder;
@@ -186,13 +190,10 @@ public class UserController {
     }
     // ===== END NEW =====
 
-    // CUSTOMER LOGIN
+//    CUSTOMER LOGIN
     @PostMapping("/login")
-    public ResponseEntity<UserResponse> loginUser(
-            @Valid @RequestBody LoginRequest request) {
-
-        return ResponseEntity.ok(userService.loginUser(request));
-    }
+    public ResponseEntity<LoginResponse> loginUser(@Valid @RequestBody LoginRequest request) {
+       return ResponseEntity.ok(authService.login(request));}
 
     // GET ALL CUSTOMERS
     @GetMapping
@@ -207,9 +208,10 @@ public class UserController {
     }
 
     // GET CUSTOMER DETAILS BY ID
+    // so a user can read only their own record (admins can read any)
+    @PreAuthorize("hasRole('ADMIN') or authentication.token.getClaim('uid') == #userId")
     @GetMapping("/{userId}")
-    public ResponseEntity<UserResponse> getUserById(
-            @PathVariable Long userId) {
+    public ResponseEntity<UserResponse> getUserById(@PathVariable Long userId){
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -247,6 +249,7 @@ public class UserController {
     // Shared mapper (removes the duplicated code)
     private UserResponse toResponse(User user) {
         UserResponse response = new UserResponse();
+
         response.setUserId(user.getUserId());
         response.setFirstName(user.getFirstName());
         response.setLastName(user.getLastName());
@@ -254,6 +257,7 @@ public class UserController {
         response.setPhoneNumber(user.getPhoneNumber());
         response.setProfileImageContentType(user.getProfileImageContentType());
         response.setEmailVerified(user.getEmailVerified());
+        response.setRole(user.getRole());
         response.setCreatedAt(user.getCreatedAt());
         return response;
     }

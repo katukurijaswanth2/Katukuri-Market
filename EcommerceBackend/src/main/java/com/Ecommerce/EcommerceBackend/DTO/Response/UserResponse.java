@@ -1,5 +1,6 @@
 package com.Ecommerce.EcommerceBackend.DTO.Response;
 
+import com.Ecommerce.EcommerceBackend.Entity.Role;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -18,5 +19,6 @@ public class UserResponse {
     private String phoneNumber;
     private String profileImageContentType;
     private Boolean emailVerified;
+    private Role role;                 // new
     private LocalDateTime createdAt;
 }

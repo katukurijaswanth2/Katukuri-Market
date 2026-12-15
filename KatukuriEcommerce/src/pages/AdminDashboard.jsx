@@ -19,7 +19,7 @@ import {
   restoreProduct,
   permanentlyDeleteProduct,
 } from "../services/productService";
-import { getAllUsers } from "../services/userService,js";
+import { getAllUsers } from "../services/userService.js";
 
 const getErrorMessage = (err, fallback) =>
   err.response?.data?.message ||

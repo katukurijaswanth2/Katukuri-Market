@@ -1,6 +1,5 @@
 package com.Ecommerce.EcommerceBackend.DTO.Response;
 
-import com.Ecommerce.EcommerceBackend.Entity.OrderItemResponse;
 import com.Ecommerce.EcommerceBackend.Entity.OrderStatus;
 import lombok.*;
 

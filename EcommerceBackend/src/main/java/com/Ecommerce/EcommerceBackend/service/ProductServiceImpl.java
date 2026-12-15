@@ -2,7 +2,6 @@ package com.Ecommerce.EcommerceBackend.service;
 
 import com.Ecommerce.EcommerceBackend.DTO.Response.CategoryResponse;
 import com.Ecommerce.EcommerceBackend.DTO.Request.ProductRequest;
-import com.Ecommerce.EcommerceBackend.DTO.Request.ProductResponse;
 import com.Ecommerce.EcommerceBackend.Entity.Category;
 import com.Ecommerce.EcommerceBackend.Entity.Product;
 import com.Ecommerce.EcommerceBackend.repository.CategoryRepository;
@@ -144,9 +143,9 @@ public class ProductServiceImpl implements ProductService {
     }
 
     // Entity -> response (with full category data)
-    private ProductResponse mapToResponse(Product product) {
+    private CategoryResponse.ProductResponse mapToResponse(Product product) {
 
-        return ProductResponse.builder()
+        return CategoryResponse.ProductResponse.builder()
                 .productId(product.getProductId())
                 .productName(product.getProductName())
                 .description(product.getDescription())
@@ -185,7 +184,7 @@ public class ProductServiceImpl implements ProductService {
     // ========== Add product ==========
     @Override
     @Transactional
-    public ProductResponse addProduct(ProductRequest request, MultipartFile image)
+    public CategoryResponse.ProductResponse addProduct(ProductRequest request, MultipartFile image)
             throws IOException {
 
         validateRequest(request);
@@ -204,7 +203,7 @@ public class ProductServiceImpl implements ProductService {
     // ========== Get all active products ==========
     @Override
     @Transactional(readOnly = true)
-    public List<ProductResponse> getAllProducts() {
+    public List<CategoryResponse.ProductResponse> getAllProducts() {
 
         return productRepository.findByIsDeletedFalse()
                 .stream()
@@ -215,7 +214,7 @@ public class ProductServiceImpl implements ProductService {
     // ========== Get product by ID ==========
     @Override
     @Transactional(readOnly = true)
-    public ProductResponse getProductById(Long productId) {
+    public CategoryResponse.ProductResponse getProductById(Long productId) {
 
         return mapToResponse(findActiveProduct(productId));
     }
@@ -223,7 +222,7 @@ public class ProductServiceImpl implements ProductService {
     // ========== Update product ==========
     @Override
     @Transactional
-    public ProductResponse updateProduct(
+    public CategoryResponse.ProductResponse updateProduct(
             Long productId,
             ProductRequest request,
             MultipartFile image) throws IOException {
@@ -261,7 +260,7 @@ public class ProductServiceImpl implements ProductService {
     // ========== Get all deleted products ==========
     @Override
     @Transactional(readOnly = true)
-    public List<ProductResponse> getDeletedProducts() {
+    public List<CategoryResponse.ProductResponse> getDeletedProducts() {
 
         return productRepository.findByIsDeletedTrue()
                 .stream()
