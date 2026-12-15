@@ -9,11 +9,14 @@ function Sidebar({
   onCloseMobile,
   productCount = 0,
   recycleCount = 0,
+  categoryCount = 0,
   onAddProduct,
+  onAddCategory,
 }) {
   const items = [
     { id: "overview", label: "Overview", icon: "fa-table-cells-large" },
     { id: "products", label: "Products", icon: "fa-tag", count: productCount },
+    { id: "categories", label: "Categories", icon: "fa-layer-group", count: categoryCount },
     { id: "recycle", label: "Recycle Bin", icon: "fa-trash-can", badge: recycleCount },
     { id: "customers", label: "Customers", icon: "fa-user" },
   ];
@@ -74,6 +77,10 @@ function Sidebar({
           <button className="nav-item accent" onClick={onAddProduct} title="Add Product">
             <i className="fa-solid fa-plus"></i>
             <span className="nav-label">Add Product</span>
+          </button>
+          <button className="nav-item accent" onClick={onAddCategory} title="Add Category">
+            <i className="fa-solid fa-plus"></i>
+            <span className="nav-label">Add Category</span>
           </button>
         </nav>
       </aside>

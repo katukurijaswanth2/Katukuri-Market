@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import Sidebar from "../components/layout/Sidebar";
@@ -9,6 +8,8 @@ import SpotlightCard from "../components/dashboard/SpotlightCard";
 import ProductForm from "../components/products/ProductForm";
 import ProductTable from "../components/products/ProductTable";
 import UserTable from "../components/users/UserTable";
+import CategoryForm from "../components/categories/CategoryForm";
+import CategoryTable from "../components/categories/CategoryTable";
 
 import {
   getAllProducts,
@@ -20,6 +21,13 @@ import {
   permanentlyDeleteProduct,
 } from "../services/productService";
 import { getAllUsers } from "../services/userService.js";
+import {
+  getAllCategories,
+  createCategory,
+  updateCategoryName,
+  updateCategoryImage,
+  deleteCategory,
+} from "../services/categoryService";
 
 const getErrorMessage = (err, fallback) =>
   err.response?.data?.message ||
@@ -41,12 +49,16 @@ function AdminDashboard() {
   const [products, setProducts] = useState([]);
   const [deletedProducts, setDeletedProducts] = useState([]);
   const [users, setUsers] = useState([]);
+  const [categories, setCategories] = useState([]);
 
   // UI state
-  // view: "overview" | "products" | "recycle" | "customers"
+  // view: "overview" | "products" | "categories" | "recycle" | "customers"
   const [view, setView] = useState("overview");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [imgVersion, setImgVersion] = useState(Date.now());
   const [search, setSearch] = useState("");
 
   const [collapsed, setCollapsed] = useState(false);
@@ -87,19 +99,33 @@ function AdminDashboard() {
     }
   }, []);
 
+  const loadCategories = useCallback(async () => {
+    try {
+      const data = await getAllCategories();
+      setCategories(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to load categories"));
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setError("");
     setFetching(true);
-    await Promise.all([loadProducts(), loadDeletedProducts()]);
+    await Promise.all([loadProducts(), loadDeletedProducts(), loadCategories()]);
     setFetching(false);
-  }, [loadProducts, loadDeletedProducts]);
+  }, [loadProducts, loadDeletedProducts, loadCategories]);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
 
   const handleRefresh = async () => {
-    if (view === "customers") {
+    if (view === "categories") {
+      setFetching(true);
+      setError("");
+      await loadCategories();
+      setFetching(false);
+    } else if (view === "customers") {
       setFetching(true);
       setError("");
       await loadUsers();
@@ -115,6 +141,8 @@ function AdminDashboard() {
     setView(next);
     setShowForm(false);
     setSelectedProduct(null);
+    setShowCategoryForm(false);
+    setSelectedCategory(null);
     setSearch("");
     setMessage("");
     setError("");
@@ -125,12 +153,19 @@ function AdminDashboard() {
       await loadUsers();
       setFetching(false);
     }
+
+    if (next === "categories") {
+      setFetching(true);
+      await loadCategories();
+      setFetching(false);
+    }
   };
 
   /* ---------- Product actions ---------- */
 
   const handleAdd = () => {
     setSelectedProduct(null);
+    setShowCategoryForm(false);
     setMessage("");
     setError("");
     setMobileOpen(false);
@@ -215,6 +250,75 @@ function AdminDashboard() {
     }
   };
 
+  /* ---------- Category actions ---------- */
+
+  const handleAddCategory = () => {
+    setSelectedCategory(null);
+    setShowForm(false);
+    setMessage("");
+    setError("");
+    setMobileOpen(false);
+    setShowCategoryForm(true);
+  };
+
+  const handleEditCategory = (category) => {
+    setSelectedCategory(category);
+    setMessage("");
+    setError("");
+    setShowCategoryForm(true);
+  };
+
+  const handleSaveCategory = async ({ categoryName, image }) => {
+    try {
+      setLoading(true);
+      setMessage("");
+      setError("");
+
+      if (selectedCategory) {
+        const id = selectedCategory.categoryId ?? selectedCategory.id;
+
+        if (categoryName !== selectedCategory.categoryName) {
+          await updateCategoryName(id, categoryName);
+        }
+        if (image) {
+          const fd = new FormData();
+          fd.append("image", image);
+          await updateCategoryImage(id, fd);
+        }
+        setMessage("Category updated successfully!");
+      } else {
+        const fd = new FormData();
+        fd.append("categoryName", categoryName);
+        if (image) fd.append("image", image);
+        await createCategory(fd);
+        setMessage("Category added successfully!");
+      }
+
+      setShowCategoryForm(false);
+      setSelectedCategory(null);
+      setImgVersion(Date.now()); // refresh cached images
+      await loadCategories();
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to save category"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id) => {
+    if (!window.confirm(`Delete category ID ${id}? This cannot be undone.`)) return;
+
+    try {
+      setError("");
+      setMessage("");
+      await deleteCategory(id);
+      setMessage(`Category ID ${id} deleted successfully!`);
+      await loadCategories();
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to delete category"));
+    }
+  };
+
   /* ---------- Derived data ---------- */
 
   const totalProducts = products.length;
@@ -241,6 +345,14 @@ function AdminDashboard() {
     () => deletedProducts.filter((p) => matches(p, search)),
     [deletedProducts, search]
   );
+
+  const filteredCategories = useMemo(() => {
+    const t = search.trim().toLowerCase();
+    if (!t) return categories;
+    return categories.filter((c) =>
+      String(c.categoryName || "").toLowerCase().includes(t)
+    );
+  }, [categories, search]);
 
   /* ---------- Reusable pieces ---------- */
 
@@ -448,6 +560,35 @@ function AdminDashboard() {
     </section>
   );
 
+  const renderCategories = () => (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2><i className="fa-solid fa-layer-group"></i> Categories</h2>
+          <p>Organise your products into categories</p>
+        </div>
+        <div className="panel-tools">
+          {searchBox}
+          {refreshBtn}
+          <button className="primary-btn" onClick={handleAddCategory}>
+            <i className="fa-solid fa-plus"></i> Add Category
+          </button>
+        </div>
+      </div>
+
+      {fetching ? (
+        loadingBlock
+      ) : (
+        <CategoryTable
+          categories={filteredCategories}
+          onEdit={handleEditCategory}
+          onDelete={handleDeleteCategory}
+          imgVersion={imgVersion}
+        />
+      )}
+    </section>
+  );
+
   const renderRecycle = () => (
     <section className="panel">
       <div className="panel-head">
@@ -490,7 +631,12 @@ function AdminDashboard() {
         onCloseMobile={() => setMobileOpen(false)}
         productCount={totalProducts}
         recycleCount={deletedProducts.length}
+        categoryCount={categories.length}
         onAddProduct={handleAdd}
+        onAddCategory={() => {
+          setView("categories");
+          handleAddCategory();
+        }}
       />
 
       <main className="main">
@@ -524,10 +670,22 @@ function AdminDashboard() {
               }}
               loading={loading}
             />
+          ) : showCategoryForm ? (
+            <CategoryForm
+              key={selectedCategory ? (selectedCategory.categoryId ?? selectedCategory.id) : "new"}
+              category={selectedCategory}
+              onSave={handleSaveCategory}
+              onCancel={() => {
+                setShowCategoryForm(false);
+                setSelectedCategory(null);
+              }}
+              loading={loading}
+            />
           ) : (
             <>
               {view === "overview" && renderOverview()}
               {view === "products" && renderProducts()}
+              {view === "categories" && renderCategories()}
               {view === "recycle" && renderRecycle()}
               {view === "customers" && renderCustomers()}
             </>
