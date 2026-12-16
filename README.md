@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/building.svg" alt="Katukuri-Market is under construction" width="100%">
+  <img src="building.svg" alt="Katukuri-Market is under construction" width="100%">
 </p>
 
 <h1 align="center">Katukuri-Market</h1>
