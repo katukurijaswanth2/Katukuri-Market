@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBagShopping,
@@ -48,11 +54,17 @@ function useAuthUser() {
 
 export default function Navbar({ cartCount = 0 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useAuthUser();
   const [menuOpen, setMenuOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const accountRef = useRef(null);
+
+  // The search text lives in the URL (?search=...). Pages that show a product
+  // list (Home and Shop) filter in place; other pages jump to /shop.
+  const searchable = location.pathname === "/" || location.pathname === "/shop";
+  const query = searchable ? searchParams.get("search") ?? "" : "";
 
   // Close the profile card on outside click or Escape
   useEffect(() => {
@@ -74,10 +86,22 @@ export default function Navbar({ cartCount = 0 }) {
     if (!user) setCardOpen(false);
   }, [user]);
 
+  // Live search: update ?search= on every keystroke.
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    if (searchable) {
+      // Stay on the current page; replace so Back isn't flooded with history
+      setSearchParams(value ? { search: value } : {}, { replace: true });
+    } else if (value) {
+      navigate(`/shop?search=${encodeURIComponent(value)}`);
+    }
+  };
+
+  // Results already update live; Enter only matters on pages without a product list.
   const handleSearch = (e) => {
     e.preventDefault();
     const q = query.trim();
-    if (q) navigate(`/shop?search=${encodeURIComponent(q)}`);
+    if (!searchable && q) navigate(`/shop?search=${encodeURIComponent(q)}`);
   };
 
   const handleLogout = () => {
@@ -116,7 +140,7 @@ export default function Navbar({ cartCount = 0 }) {
             type="search"
             placeholder="Search products..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={handleSearchChange}
             aria-label="Search products"
           />
           <button type="submit" aria-label="Search">
