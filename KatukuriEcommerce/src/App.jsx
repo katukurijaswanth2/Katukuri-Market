@@ -6,6 +6,8 @@ import { Signup } from "./features/Authentication/Signup.jsx";
 import { Login } from "./features/Authentication/Login.jsx";
 import { Shop } from './pages/Shop.jsx';
 import Cart from './pages/Cart.jsx';
+import { ProductList } from './components/uiCards/ProductList.jsx';
+import { ProductDetails } from './pages/ProductDetails.jsx';
 
 
 function App() {
@@ -16,10 +18,11 @@ function App() {
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/login" element={<Login />} />
-        <Route path='/shop' element ={<Shop />} />
+        <Route path='/shop' element={<Shop />} />
 
+        <Route path="/products/:id" element={<ProductDetails />} />
 
-<Route path="/cart" element={<Cart />} />
+        <Route path="/cart" element={<Cart />} />
       </Routes>
     </BrowserRouter>
   )
