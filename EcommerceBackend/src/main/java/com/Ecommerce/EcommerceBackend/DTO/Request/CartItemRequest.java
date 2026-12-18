@@ -1,10 +1,11 @@
 package com.Ecommerce.EcommerceBackend.DTO.Request;
 
-import lombok.*;
+import lombok.Getter;
+import lombok.Setter;
 
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor
+@Getter
+@Setter
 public class CartItemRequest {
-    private Long userId;
     private Long productId;
     private Integer quantity;
 }

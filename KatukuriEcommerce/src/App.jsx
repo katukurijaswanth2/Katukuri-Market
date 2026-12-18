@@ -5,6 +5,8 @@ import { Home } from './pages/Home'
 import { Signup } from "./features/Authentication/Signup.jsx";
 import { Login } from "./features/Authentication/Login.jsx";
 import { Shop } from './pages/Shop.jsx';
+import Cart from './pages/Cart.jsx';
+
 
 function App() {
   return (
@@ -15,6 +17,9 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/login" element={<Login />} />
         <Route path='/shop' element ={<Shop />} />
+
+
+<Route path="/cart" element={<Cart />} />
       </Routes>
     </BrowserRouter>
   )

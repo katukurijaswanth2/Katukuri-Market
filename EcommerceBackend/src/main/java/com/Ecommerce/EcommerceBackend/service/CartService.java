@@ -1,7 +1,5 @@
 package com.Ecommerce.EcommerceBackend.service;
 
-
-
 import com.Ecommerce.EcommerceBackend.DTO.Request.CartItemRequest;
 import com.Ecommerce.EcommerceBackend.DTO.Response.CartItemResponse;
 import com.Ecommerce.EcommerceBackend.DTO.Response.CartResponse;
@@ -32,7 +30,7 @@ public class CartService {
         this.productRepository = productRepository;
     }
 
-    // Get all cart items of a user (creates an empty cart if none exists yet)
+    // Get the user's cart (creates an empty one if none exists yet)
     @Transactional
     public CartResponse getCartByUserId(Long userId) {
         return toResponse(getOrCreateCart(userId));
@@ -40,12 +38,13 @@ public class CartService {
 
     // Add product (if already in cart, increase quantity)
     @Transactional
-    public CartResponse addToCart(CartItemRequest request) {
+    public CartResponse addToCart(Long userId, CartItemRequest request) {
+        if (request.getProductId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product id is required");
+        }
         if (request.getQuantity() == null || request.getQuantity() < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be at least 1");
         }
-
-        Cart cart = getOrCreateCart(request.getUserId());
 
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -57,6 +56,8 @@ public class CartService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product is not available");
         }
 
+        Cart cart = getOrCreateCart(userId);   // created only after the product is valid
+
         CartItem item = cartItemRepository
                 .findByCart_CartIdAndProduct_ProductId(cart.getCartId(), product.getProductId())
                 .orElse(null);
@@ -67,7 +68,7 @@ public class CartService {
             item = new CartItem();
             item.setProduct(product);
             item.setQuantity(request.getQuantity());
-            cart.addItem(item);          // cascade saves it
+            cart.addItem(item);                // cascade saves it
         }
 
         cartRepository.save(cart);
@@ -76,16 +77,21 @@ public class CartService {
 
     // Set an exact quantity (0 or less removes the item)
     @Transactional
-    public CartResponse updateQuantity(CartItemRequest request) {
-        Cart cart = getCartOrThrow(request.getUserId());
+    public CartResponse updateQuantity(Long userId, CartItemRequest request) {
+        if (request.getProductId() == null || request.getQuantity() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Product id and quantity are required");
+        }
+
+        Cart cart = getCartOrThrow(userId);
 
         CartItem item = cartItemRepository
                 .findByCart_CartIdAndProduct_ProductId(cart.getCartId(), request.getProductId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Item not in cart"));
 
-        if (request.getQuantity() == null || request.getQuantity() < 1) {
-            cart.removeItem(item);       // orphanRemoval deletes the row
+        if (request.getQuantity() < 1) {
+            cart.removeItem(item);             // orphanRemoval deletes the row
         } else {
             item.setQuantity(request.getQuantity());
         }
@@ -113,7 +119,7 @@ public class CartService {
     @Transactional
     public CartResponse clearCart(Long userId) {
         Cart cart = getCartOrThrow(userId);
-        cart.getItems().clear();         // orphanRemoval deletes all rows
+        cart.getItems().clear();               // orphanRemoval deletes all rows
         cartRepository.save(cart);
         return toResponse(cart);
     }

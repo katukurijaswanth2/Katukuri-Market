@@ -1,8 +1,12 @@
 package com.Ecommerce.EcommerceBackend.controller;
+
 import com.Ecommerce.EcommerceBackend.DTO.Request.CartItemRequest;
 import com.Ecommerce.EcommerceBackend.DTO.Response.CartResponse;
 import com.Ecommerce.EcommerceBackend.service.CartService;
+import com.Ecommerce.EcommerceBackend.service.CurrentUser;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -11,39 +15,43 @@ import org.springframework.web.bind.annotation.*;
 public class CartController {
 
     private final CartService cartService;
+    private final CurrentUser currentUser;
 
-    public CartController(CartService cartService) {
+    public CartController(CartService cartService, CurrentUser currentUser) {
         this.cartService = cartService;
+        this.currentUser = currentUser;
     }
 
-    // Get all cart items of a user
-    @GetMapping("/{userId}")
-    public ResponseEntity<CartResponse> getCart(@PathVariable Long userId) {
-        return ResponseEntity.ok(cartService.getCartByUserId(userId));
+    // Get my cart
+    @GetMapping
+    public ResponseEntity<CartResponse> getCart(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(cartService.getCartByUserId(currentUser.id(jwt)));
     }
 
-    // Add product to cart
+    // Add product to my cart
     @PostMapping("/add")
-    public ResponseEntity<CartResponse> addToCart(@RequestBody CartItemRequest request) {
-        return ResponseEntity.ok(cartService.addToCart(request));
+    public ResponseEntity<CartResponse> addToCart(@AuthenticationPrincipal Jwt jwt,
+                                                  @RequestBody CartItemRequest request) {
+        return ResponseEntity.ok(cartService.addToCart(currentUser.id(jwt), request));
     }
 
-    // Update quantity of a product in cart
+    // Set quantity of a product in my cart
     @PutMapping("/update")
-    public ResponseEntity<CartResponse> updateQuantity(@RequestBody CartItemRequest request) {
-        return ResponseEntity.ok(cartService.updateQuantity(request));
+    public ResponseEntity<CartResponse> updateQuantity(@AuthenticationPrincipal Jwt jwt,
+                                                       @RequestBody CartItemRequest request) {
+        return ResponseEntity.ok(cartService.updateQuantity(currentUser.id(jwt), request));
     }
 
-    // Remove one product from cart
-    @DeleteMapping("/{userId}/items/{productId}")
-    public ResponseEntity<CartResponse> removeItem(@PathVariable Long userId,
+    // Remove one product from my cart
+    @DeleteMapping("/items/{productId}")
+    public ResponseEntity<CartResponse> removeItem(@AuthenticationPrincipal Jwt jwt,
                                                    @PathVariable Long productId) {
-        return ResponseEntity.ok(cartService.removeItem(userId, productId));
+        return ResponseEntity.ok(cartService.removeItem(currentUser.id(jwt), productId));
     }
 
-    // Clear whole cart
-    @DeleteMapping("/{userId}/clear")
-    public ResponseEntity<CartResponse> clearCart(@PathVariable Long userId) {
-        return ResponseEntity.ok(cartService.clearCart(userId));
+    // Clear my whole cart
+    @DeleteMapping("/clear")
+    public ResponseEntity<CartResponse> clearCart(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(cartService.clearCart(currentUser.id(jwt)));
     }
 }
