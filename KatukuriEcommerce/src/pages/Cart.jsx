@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowRight,
   faCartShopping,
+  faCircleCheck,
   faMinus,
   faPlus,
   faTrash,
@@ -19,6 +20,7 @@ import {
   removeFromCart,
   updateCartQuantity,
 } from "../services/cartService";
+import { placeOrder } from "../services/orderService";
 import "./Cart.css";
 
 /** The page that holds Sign in / Log in (same value as in Navbar.jsx). */
@@ -60,7 +62,6 @@ function Thumb({ id, name }) {
  * changes, so a parent can keep the navbar badge in sync.
  */
 export default function Cart({ onCartChange }) {
-  const navigate = useNavigate();
   const isLoggedIn = Boolean(getCurrentUser());
 
   const [cart, setCart] = useState(null);
@@ -69,6 +70,11 @@ export default function Cart({ onCartChange }) {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [clearing, setClearing] = useState(false);
+
+  // Place order
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState(null); // order returned by the API
 
   const productsRef = useRef({});
   const onChangeRef = useRef(onCartChange);
@@ -150,6 +156,38 @@ export default function Cart({ onCartChange }) {
     }
   };
 
+  // Place an order from ALL items in the cart.
+  // The backend copies the cart into the order and clears the cart itself.
+  const handlePlaceOrder = async () => {
+    const address = shippingAddress.trim();
+    if (!address) {
+      setError("Please enter your shipping address.");
+      return;
+    }
+
+    setPlacing(true);
+    setError("");
+    try {
+      const order = await placeOrder(address);
+      setPlacedOrder(order);
+      setShippingAddress("");
+
+      // The cart is now empty on the server; reload it so the page
+      // and the navbar badge show the real state.
+      try {
+        await applyCart(await getCart());
+      } catch {
+        // The order is already placed, so a failed refresh is not an error.
+        await applyCart({ ...cart, cartItems: [] });
+      }
+    } catch (err) {
+      // 400 (empty cart / unavailable product) leaves the cart unchanged
+      setError(messageFrom(err));
+    } finally {
+      setPlacing(false);
+    }
+  };
+
   /* ---------- not logged in ---------- */
   if (!isLoggedIn) {
     return (
@@ -169,6 +207,40 @@ export default function Cart({ onCartChange }) {
     return (
       <main className="ct">
         <div className="ct-state">Loading your cart...</div>
+      </main>
+    );
+  }
+
+  /* ---------- order placed ---------- */
+  if (placedOrder) {
+    return (
+      <main className="ct">
+        <div className="ct-state ct-success">
+          <FontAwesomeIcon icon={faCircleCheck} className="ct-success-ico" />
+          <h2>Order placed successfully</h2>
+          <p>
+            Order #{placedOrder.orderId} · {formatPrice(placedOrder.totalAmount)}
+          </p>
+
+          <ul className="ct-success-items">
+            {placedOrder.orderItems.map((oi) => (
+              <li key={oi.productId}>
+                <span>
+                  {oi.productName} × {oi.quantity}
+                </span>
+                <span>{formatPrice(oi.subtotal)}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="ct-success-addr">
+            Delivering to: {placedOrder.shippingAddress}
+          </p>
+
+          <Link to="/shop" className="ct-btn ct-btn--dark">
+            Continue shopping
+          </Link>
+        </div>
       </main>
     );
   }
@@ -222,7 +294,7 @@ export default function Cart({ onCartChange }) {
           {items.map((item) => {
             const p = products[item.productId];
             const unavailable = p === null;
-            const busy = busyId === item.productId;
+            const busy = busyId === item.productId || placing;
             const lineTotal = p ? Number(p.price) * item.quantity : null;
 
             return (
@@ -304,20 +376,33 @@ export default function Cart({ onCartChange }) {
             </div>
           </dl>
 
+          <label className="ct-addr-label" htmlFor="ct-address">
+            Shipping address
+          </label>
+          <textarea
+            id="ct-address"
+            className="ct-addr"
+            rows={3}
+            placeholder="House no, street, city, pincode"
+            value={shippingAddress}
+            onChange={(e) => setShippingAddress(e.target.value)}
+            disabled={placing}
+          />
+
           {hasUnavailable && (
             <p className="ct-note">
-              Remove the unavailable item to check out.
+              Remove the unavailable item to place your order.
             </p>
           )}
 
           <button
             type="button"
             className="ct-btn ct-btn--dark ct-checkout"
-            disabled={hasUnavailable}
-            onClick={() => navigate("/checkout")}
+            disabled={hasUnavailable || placing || !shippingAddress.trim()}
+            onClick={handlePlaceOrder}
           >
-            Checkout Now
-            <FontAwesomeIcon icon={faArrowRight} />
+            {placing ? "Placing order..." : "Place Order"}
+            {!placing && <FontAwesomeIcon icon={faArrowRight} />}
           </button>
         </aside>
       </div>
@@ -326,7 +411,7 @@ export default function Cart({ onCartChange }) {
         type="button"
         className="ct-btn ct-btn--dark ct-clear"
         onClick={handleClear}
-        disabled={clearing}
+        disabled={clearing || placing}
       >
         {clearing ? "Clearing..." : "Clear Cart"}
       </button>

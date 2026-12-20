@@ -299,7 +299,73 @@
   color: var(--ct-danger);
   font-size: 0.88rem;
 }
+/* ---- Append these rules to the end of Cart.css ---- */
 
+/* Shipping address field in the order summary */
+.ct-addr-label {
+  display: block;
+  margin: 18px 0 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ct-addr {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.ct-addr:focus {
+  outline: none;
+  border-color: #111;
+}
+
+.ct-addr:disabled {
+  background: #f5f5f5;
+  cursor: not-allowed;
+}
+
+/* Disabled state for the Place Order button */
+.ct-checkout:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Order placed screen */
+.ct-success {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.ct-success-ico {
+  font-size: 3rem;
+  color: #2e9d57;
+}
+
+.ct-success-items {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  width: 100%;
+}
+
+.ct-success-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.ct-success-addr {
+  margin-bottom: 20px;
+  color: #666;
+  font-size: 0.9rem;
+}
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {
   .ct-layout {
