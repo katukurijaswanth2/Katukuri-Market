@@ -45,7 +45,7 @@ export default function ProfileCard({ user, onLogout }) {
   const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
 
   const rows = [
-    { icon: faIdBadge, label: "User ID", value: `#${user.userId}` },
+    // { icon: faIdBadge, label: "User ID", value: `#${user.userId}` },
     { icon: faEnvelope, label: "Email", value: user.email },
     { icon: faPhone, label: "Phone", value: user.phoneNumber || "-" },
     { icon: faShieldHalved, label: "Role", value: user.role },
@@ -62,7 +62,7 @@ export default function ProfileCard({ user, onLogout }) {
       <div className="pc-head">
         <Avatar user={user} size={72} />
         <div className="pc-id">
-          <h2>Hi, {user.firstName} 👋</h2>
+          <h2>Hi, {user.firstName} </h2>
           <p>{fullName}</p>
         </div>
       </div>
