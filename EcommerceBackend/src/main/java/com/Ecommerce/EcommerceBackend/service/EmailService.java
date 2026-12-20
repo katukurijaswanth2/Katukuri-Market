@@ -7,7 +7,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
-
+import com.Ecommerce.EcommerceBackend.DTO.Response.OrderItemResponse;
+import com.Ecommerce.EcommerceBackend.DTO.Response.OrderResponse;
+import com.Ecommerce.EcommerceBackend.Entity.User;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.web.util.HtmlUtils;
+import java.time.format.DateTimeFormatter;
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailService {
@@ -23,7 +30,8 @@ public class EmailService {
     private static final String LINKEDIN  = "https://www.linkedin.com/in/jaswanth-katukuri-a00a87307/";
     private static final String PORTFOLIO = "https://jaswanthkatukuri4.vercel.app/";
     private static final String SUPPORT   = "katukurijaswanth2@gmail.com";
-
+    @Value("${admin.email}")
+    private String adminEmail;
     public void sendOtp(String to, String otp) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -187,5 +195,89 @@ public class EmailService {
                 .replace("{{GITHUB}}",    GITHUB)
                 .replace("{{LINKEDIN}}",  LINKEDIN)
                 .replace("{{PORTFOLIO}}", PORTFOLIO);
+    }
+    // Sent to the admin when a customer places an order.
+// @Async: runs in the background. It never throws, so a mail problem can't break the order.
+    @Async
+    public void sendNewOrderToAdmin(User user, OrderResponse order) {
+        try {
+            String customer = user.getFirstName() + " " + user.getLastName();
+
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setTo(adminEmail);
+            helper.setReplyTo(user.getEmail());
+            helper.setSubject("New order #" + order.getOrderId() + " from " + customer);
+            helper.setText(buildOrderPlainText(user, order), buildOrderHtml(user, order));
+            mailSender.send(message);
+        } catch (Exception e) {
+            log.error("Could not send order email for order {}", order.getOrderId(), e);
+        }
+    }
+
+    private String buildOrderPlainText(User user, OrderResponse order) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("New order #").append(order.getOrderId()).append("\n\n")
+                .append("Customer: ").append(user.getFirstName()).append(" ").append(user.getLastName()).append("\n")
+                .append("Email: ").append(user.getEmail()).append("\n")
+                .append("Phone: ").append(user.getPhoneNumber() == null ? "-" : user.getPhoneNumber()).append("\n")
+                .append("Ship to: ").append(order.getShippingAddress()).append("\n\n");
+        for (OrderItemResponse i : order.getOrderItems()) {
+            sb.append("- ").append(i.getProductName())
+                    .append(" x").append(i.getQuantity())
+                    .append(" @ ").append(i.getPriceAtPurchase())
+                    .append(" = ").append(i.getSubtotal()).append("\n");
+        }
+        sb.append("\nTotal: ").append(order.getTotalAmount()).append("\n");
+        return sb.toString();
+    }
+
+    private String buildOrderHtml(User user, OrderResponse order) {
+        StringBuilder rows = new StringBuilder();
+        for (OrderItemResponse i : order.getOrderItems()) {
+            rows.append("<tr>")
+                    .append("<td style=\"padding:8px;border:1px solid #ddd;\">").append(HtmlUtils.htmlEscape(i.getProductName())).append("</td>")
+                    .append("<td style=\"padding:8px;border:1px solid #ddd;text-align:center;\">").append(i.getQuantity()).append("</td>")
+                    .append("<td style=\"padding:8px;border:1px solid #ddd;text-align:right;\">₹").append(i.getPriceAtPurchase()).append("</td>")
+                    .append("<td style=\"padding:8px;border:1px solid #ddd;text-align:right;\">₹").append(i.getSubtotal()).append("</td>")
+                    .append("</tr>");
+        }
+
+        String placedAt = order.getCreatedAt() == null ? "" :
+                order.getCreatedAt().format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"));
+
+        return """
+<div style="font-family:Helvetica Neue,Helvetica,Arial,sans-serif;color:#333;max-width:600px;">
+  <h2 style="margin:0 0 4px;">New order #{{ID}}</h2>
+  <p style="margin:0 0 20px;color:#777;font-size:13px;">{{DATE}}</p>
+
+  <p style="font-size:14px;line-height:22px;">
+    <b>Customer:</b> {{NAME}}<br>
+    <b>Email:</b> {{EMAIL}}<br>
+    <b>Phone:</b> {{PHONE}}<br>
+    <b>Ship to:</b> {{ADDRESS}}
+  </p>
+
+  <table style="border-collapse:collapse;width:100%;font-size:14px;">
+    <tr style="background:#f5f5f5;">
+      <th style="padding:8px;border:1px solid #ddd;text-align:left;">Product</th>
+      <th style="padding:8px;border:1px solid #ddd;">Qty</th>
+      <th style="padding:8px;border:1px solid #ddd;text-align:right;">Price</th>
+      <th style="padding:8px;border:1px solid #ddd;text-align:right;">Subtotal</th>
+    </tr>
+    {{ROWS}}
+  </table>
+
+  <h3 style="text-align:right;">Total: ₹{{TOTAL}}</h3>
+</div>
+"""
+                .replace("{{ID}}", String.valueOf(order.getOrderId()))
+                .replace("{{DATE}}", placedAt)
+                .replace("{{NAME}}", HtmlUtils.htmlEscape(user.getFirstName() + " " + user.getLastName()))
+                .replace("{{EMAIL}}", HtmlUtils.htmlEscape(user.getEmail()))
+                .replace("{{PHONE}}", HtmlUtils.htmlEscape(user.getPhoneNumber() == null ? "-" : user.getPhoneNumber()))
+                .replace("{{ADDRESS}}", HtmlUtils.htmlEscape(order.getShippingAddress() == null ? "-" : order.getShippingAddress()))
+                .replace("{{ROWS}}", rows.toString())
+                .replace("{{TOTAL}}", String.valueOf(order.getTotalAmount()));
     }
 }
